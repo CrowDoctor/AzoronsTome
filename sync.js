@@ -5,6 +5,7 @@ const MODE=qs.has("local")?"local":qs.has("staging")?"staging":"prod";
 const NS=MODE==="prod"?"vault-":"vault-"+MODE+"-";window.QNS=NS;
 const cfg=MODE==="staging"?C.staging:C.prod,ok=v=>v&&!/^YOUR_/.test(v);
 const cloud=MODE!=="local"&&cfg&&ok(cfg.url)&&ok(cfg.anonKey)&&!!window.supabase;
+const hashType=(location.hash.match(/[#&]type=(\w+)/)||[])[1];
 let sb,vault=localStorage.getItem(NS+"vault_id"),st=cloud?"sync":"local",err="",since=null,busy=false;
 const rows=new Map(),subs={},snap=c=>({docs:[...rows.values()].filter(r=>r.coll===c&&!r.deleted).map(r=>({id:r.id,data:()=>JSON.parse(JSON.stringify(r.data))}))});
 const notify=c=>(subs[c]||[]).forEach(f=>f(snap(c)));
@@ -40,13 +41,20 @@ async function pull(){if(!cloud||!vault)return;let q=sb.from("vault_docs").selec
     const r={k,coll:x.coll,id:x.id,data:x.data,base:x.updated_at,deleted:!!x.deleted_at,dirty:false};rows.set(k,r);await put(r)}
   if(data.length)["creatures","gallery","settings"].forEach(notify)}
 const newKey=()=>{const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",b=crypto.getRandomValues(new Uint8Array(24));return[...b].map(x=>A[x%32]).join("").match(/.{4}/g).join("-")};
+const mkSb=()=>sb=sb||window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,storageKey:NS+"auth"}});
+async function ensureVault(){const m=await sb.from("vault_members").select("vault_id,added_at").order("added_at",{ascending:true});if(m.error)throw m.error;
+  const ids=m.data.map(x=>x.vault_id);if(vault&&ids.includes(vault))return;
+  let v=ids[0];
+  if(!v){const key=newKey(),c=await sb.rpc("vault_create",{p_key:key});if(c.error)throw c.error;v=c.data;localStorage.setItem(NS+"recovery",key);setTimeout(()=>window.openData&&window.openData(true),800)}
+  const had=!!vault||rows.size>0;vault=v;localStorage.setItem(NS+"vault_id",v);since=null;
+  if(had)for(const r of rows.values())if(r.coll!=="conflict"){r.base=null;r.dirty=true;await put(r)} // this device's entries are added to that vault; clashes keep the cloud version and save a copy of yours
+}
 async function connect(){
-  sb=sb||window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,storageKey:NS+"auth"}});
+  mkSb();sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY")window.dispatchEvent(new Event("qs-recovery"))});
   if(!(await sb.auth.getSession()).data.session){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error}
-  if(!vault){const m=await sb.from("vault_members").select("vault_id").limit(1);if(m.error)throw m.error;
-    if(m.data.length)vault=m.data[0].vault_id;else{const key=newKey(),v=await sb.rpc("vault_create",{p_key:key});if(v.error)throw v.error;vault=v.data;localStorage.setItem(NS+"recovery",key);setTimeout(()=>window.openData&&window.openData(true),800)}
-    localStorage.setItem(NS+"vault_id",vault)}
-  await pull();await push();setInterval(()=>pull().then(push).catch(e=>{err=e.message;setSt("err")}),20000);
+  await ensureVault();await pull();await push();
+  if(hashType==="signup"||hashType==="email_change")setTimeout(()=>window.toast&&toast("✓ Email confirmed. You can now log in on your other devices.",6000),500);
+  setInterval(()=>pull().then(push).catch(e=>{err=e.message;setSt("err")}),20000);
   addEventListener("online",()=>pull().then(push).catch(()=>{}));document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull().then(push).catch(()=>{})})}
 addEventListener("beforeunload",e=>{if(dirtyN()){e.preventDefault();e.returnValue=""}});
 (async()=>{for(const r of await tx("readonly",s=>s.getAll()))rows.set(r.k,r);
@@ -70,7 +78,17 @@ async function diagnose(){const R=[],add=(l,o,d,fix)=>R.push({l,ok:!!o,d,fix});
   add("Database functions exist",fo,fo?"OK":(f.error?f.error.message:"Unexpected answer"),"Run the whole 001_init.sql again in the SQL Editor, wait a minute, then reload this page.");
   add("Your vault is connected",!!vault,vault?"Connected":"Not created yet","Reload the page once every check above is green.");
   add("Changes waiting to sync",dirtyN()===0,dirtyN()+" waiting","They are sent automatically once every check above is green.");return R}
-window.QSYNC={diagnose,mode:MODE,cloud,status:()=>pill.textContent,now:async()=>{await pull();await push()},key:()=>localStorage.getItem(NS+"recovery")||"",
+async function acct(){if(!cloud)return{state:"none"};mkSb();const {data}=await sb.auth.getUser(),u=data&&data.user;if(!u)return{state:"none"};
+  if(u.email&&u.email_confirmed_at&&!u.new_email)return{state:"in",email:u.email};if(u.is_anonymous&&!u.email&&!u.new_email)return{state:"anon"};return{state:"pending",email:u.new_email||u.email}}
+const need=()=>{if(!cloud)throw new Error("Cloud sync is not set up (see Check connection).");mkSb()};
+async function signUp(email,pw){need();const r=await sb.auth.updateUser({email,password:pw},{emailRedirectTo:location.origin+location.pathname});if(r.error)throw r.error;return r.data.user}
+async function signIn(email,pw){need();const r=await sb.auth.signInWithPassword({email,password:pw});if(r.error)throw r.error;await ensureVault();await pull();await push();show()}
+async function signOut(){need();if(dirtyN())throw new Error("Some changes are not synced yet. Wait for “✓ Saved to cloud”, then log out.");
+  await sb.auth.signOut();await tx("readwrite",s=>s.clear());rows.clear();["vault_id","recovery"].forEach(k=>localStorage.removeItem(NS+k));location.reload()}
+async function resetPw(email){need();const r=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(r.error)throw r.error}
+async function setPw(pw){need();const r=await sb.auth.updateUser({password:pw});if(r.error)throw r.error}
+async function resend(email){need();const r=await sb.auth.resend({type:"email_change",email,options:{emailRedirectTo:location.origin+location.pathname}});if(r.error)throw r.error}
+window.QSYNC={acct,signUp,signIn,signOut,resetPw,setPw,resend,diagnose,mode:MODE,cloud,status:()=>pill.textContent,now:async()=>{await pull();await push()},key:()=>localStorage.getItem(NS+"recovery")||"",
   claim:async k=>{const r=await sb.rpc("vault_claim",{p_key:k.trim().toUpperCase()});if(r.error)throw r.error;vault=r.data;localStorage.setItem(NS+"vault_id",vault);since=null;await pull();await push()},
   trash:()=>[...rows.values()].filter(r=>r.deleted&&r.coll==="creatures"),
   restore:async id=>{for(const r of rows.values())if(r.deleted&&((r.coll==="creatures"&&r.id===id)||(r.coll==="gallery"&&r.data.cid===id))){const x={...r,deleted:false,dirty:true};rows.set(r.k,x);await put(x)}["creatures","gallery"].forEach(notify);push()},

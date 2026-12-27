@@ -44,6 +44,27 @@ security rules in the SQL file allow. Never use a key that starts with `sb_secre
 6. Press **Export backup** now and then and keep the file safely on your computer (not in the repository).
 7. You can change the page title in **🎨 Theme** (for example to "Azoron's Tome"), separately for the D&D page and the bots page.
 
+## Part 5: Log in with email and password on all your devices
+**One-time setup in Supabase** (project Azoron's Tome):
+1. **Authentication → URL Configuration**: set **Site URL** to your website address, for example `https://YOUR-USERNAME.github.io/AzoronsTome/`.
+   Under **Redirect URLs** press **Add URL** and add `https://YOUR-USERNAME.github.io/AzoronsTome/**` → **Save**.
+   (Without this, the link in the confirmation email would point to `localhost` and not work.)
+2. **Authentication → Sign In / Providers → Email**: make sure **Enable Email provider** is on. Keep **Confirm email** on (recommended).
+   Minimum password length can be set to 8 here as well.
+   Note: Supabase's built-in email sender allows only a few emails per hour. That is enough for personal use. If you ever hit the limit, wait an hour or set up your own SMTP under **Authentication → SMTP Settings**.
+3. Leave **Allow anonymous sign-ins** on (the website uses it before you create an account).
+
+**On the device that already has your characters:**
+1. Open the website → **💾 Data & backup** → **Account**. Type your email and a password (8+ characters) → **Create account**.
+2. Open the confirmation email, click the link (check spam). The site opens again and shows "✓ Email confirmed".
+3. Your entries stay exactly as they are; they now belong to your account.
+
+**On every other device:** open the website → **💾 Data & backup** → **Account** → type email and password → **Log in**. Your characters, bots, pictures and themes load.
+Entries already on that device are added to your account (if the same entry exists in both, the cloud version wins and your version is kept under "Conflict copies").
+**Forgot your password?** Type your email and press **Forgot password**, click the link in the email, and choose a new one.
+**Log out** removes the copy from that device (your data stays in your account). It waits until everything is synced first.
+The recovery key keeps working as a backup way in.
+
 ## What the status pill means
 - ✓ Saved to cloud: everything is stored.
 - ⟳ Syncing / waiting: changes are being sent.
