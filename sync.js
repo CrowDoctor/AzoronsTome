@@ -14,7 +14,11 @@ const put=r=>tx("readwrite",s=>s.put(r)),del=k=>tx("readwrite",s=>s.delete(k));
 const pill=document.createElement("div");pill.id="qs";pill.style.cssText="position:fixed;left:10px;bottom:10px;z-index:7;padding:5px 11px;border-radius:14px;font:12px system-ui;background:var(--card,#fff);color:var(--ink,#222);border:1px solid var(--line,#ccc);cursor:pointer;box-shadow:0 2px 8px #0003";
 pill.onclick=()=>window.openData&&window.openData();
 const dirtyN=()=>[...rows.values()].filter(r=>r.dirty).length;
-function show(){const n=dirtyN();pill.textContent=!cloud?(MODE==="local"?"🧪 Test mode: saved on this device only":"💾 Saved on this device (cloud not set up)"):st==="sync"?"⟳ Syncing…":st==="err"?"⚠ Offline: "+n+" change"+(n==1?"":"s")+" safe on this device, will sync":n?"⟳ "+n+" waiting to sync":"✓ Saved to cloud";pill.title=err;pill.style.borderColor=st==="err"?"#d9803a":""}
+const noCfg=!(cfg&&ok(cfg.url)&&ok(cfg.anonKey));
+function show(){const n=dirtyN(),off=/fetch|network|load failed/i.test(err);
+  pill.textContent=!cloud?(MODE==="local"?"🧪 Test mode: saved on this device only":noCfg?"💾 Cloud NOT connected: config.js has no URL/key (tap for the check)":!window.supabase?"💾 Cloud NOT connected: Supabase library didn't load (tap for the check)":"💾 Saved on this device"):
+    st==="sync"?"⟳ Syncing…":st==="err"?(off?"⚠ Offline: "+n+" change"+(n==1?"":"s")+" safe on this device, will sync later":"⚠ Not connected: "+err.slice(0,90)+" (tap for the check)"):n?"⟳ "+n+" waiting to sync":"✓ Saved to cloud";
+  pill.title=err;pill.style.borderColor=st==="err"||(!cloud&&MODE!=="local")?"#d9803a":""}
 const setSt=s=>{st=s;show()};
 async function save(coll,id,d,isDel){const k=coll+"/"+id,o=rows.get(k)||{k,coll,id,base:null};
   const r={...o,data:isDel?o.data:JSON.parse(JSON.stringify(d)),deleted:!!isDel,dirty:true};rows.set(k,r);await put(r);notify(coll);show();push()}
@@ -37,7 +41,7 @@ async function pull(){if(!cloud||!vault)return;let q=sb.from("vault_docs").selec
   if(data.length)["creatures","gallery","settings"].forEach(notify)}
 const newKey=()=>{const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",b=crypto.getRandomValues(new Uint8Array(24));return[...b].map(x=>A[x%32]).join("").match(/.{4}/g).join("-")};
 async function connect(){
-  sb=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,storageKey:NS+"auth"}});
+  sb=sb||window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,storageKey:NS+"auth"}});
   if(!(await sb.auth.getSession()).data.session){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error}
   if(!vault){const m=await sb.from("vault_members").select("vault_id").limit(1);if(m.error)throw m.error;
     if(m.data.length)vault=m.data[0].vault_id;else{const key=newKey(),v=await sb.rpc("vault_create",{p_key:key});if(v.error)throw v.error;vault=v.data;localStorage.setItem(NS+"recovery",key);setTimeout(()=>window.openData&&window.openData(true),800)}
@@ -52,7 +56,21 @@ addEventListener("beforeunload",e=>{if(dirtyN()){e.preventDefault();e.returnValu
     for(const g of og){const {id,...d}=g;rows.set("gallery/"+id,{k:"gallery/"+id,coll:"gallery",id,data:d,base:null,dirty:true,deleted:false});await put(rows.get("gallery/"+id))}}catch(e){}
   document.body.appendChild(pill);show();["creatures","gallery","settings"].forEach(notify);
   if(cloud)connect().catch(e=>{err=e.message||String(e);setSt("err");setTimeout(()=>connect().catch(()=>{}),20000)})})();
-window.QSYNC={mode:MODE,cloud,status:()=>pill.textContent,now:async()=>{await pull();await push()},key:()=>localStorage.getItem(NS+"recovery")||"",
+async function diagnose(){const R=[],add=(l,o,d,fix)=>R.push({l,ok:!!o,d,fix});
+  add("config.js has your Supabase URL and key",!noCfg,noCfg?"The URL or key is empty or still a placeholder":cfg.url,"Copy the new config.js from the zip into the repository root (next to index.html), then Commit and Push in GitHub Desktop.");
+  add("Supabase library loaded",!!window.supabase,window.supabase?"OK":"Not loaded","A browser extension or network may block cdn.jsdelivr.net. Try another browser or switch the blocker off for this site.");
+  if(noCfg||!window.supabase)return R;
+  sb=sb||window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,storageKey:NS+"auth"}});
+  try{const x=await fetch(cfg.url+"/auth/v1/health",{headers:{apikey:cfg.anonKey}});add("Supabase project reachable",x.ok,"HTTP "+x.status,"Check the Project URL in config.js (Supabase → Project Settings → API) and that the project is not paused.")}catch(e){add("Supabase project reachable",false,String(e.message||e),"Check the Project URL, your internet connection, and whether the project is paused in the Supabase dashboard.");return R}
+  let ses=(await sb.auth.getSession()).data.session;
+  if(!ses){const x=await sb.auth.signInAnonymously();ses=x.data&&x.data.session;add("Anonymous sign-in works",!x.error&&ses,x.error?x.error.message:"OK","Supabase → Authentication → Sign In / Providers → switch ON “Allow anonymous sign-ins” → Save.")}else add("Anonymous sign-in works",true,"Already signed in","");
+  if(!ses)return R;
+  const t=await sb.from("vault_members").select("vault_id").limit(1);add("Database tables exist",!t.error,t.error?t.error.message:"OK","Supabase → SQL Editor → paste the WHOLE file supabase/migrations/001_init.sql → Run.");
+  const f=await sb.rpc("vault_claim",{p_key:"DIAGNOSTIC-CHECK-0000"}),fo=f.error&&/unknown recovery key/i.test(f.error.message);
+  add("Database functions exist",fo,fo?"OK":(f.error?f.error.message:"Unexpected answer"),"Run the whole 001_init.sql again in the SQL Editor, wait a minute, then reload this page.");
+  add("Your vault is connected",!!vault,vault?"Connected":"Not created yet","Reload the page once every check above is green.");
+  add("Changes waiting to sync",dirtyN()===0,dirtyN()+" waiting","They are sent automatically once every check above is green.");return R}
+window.QSYNC={diagnose,mode:MODE,cloud,status:()=>pill.textContent,now:async()=>{await pull();await push()},key:()=>localStorage.getItem(NS+"recovery")||"",
   claim:async k=>{const r=await sb.rpc("vault_claim",{p_key:k.trim().toUpperCase()});if(r.error)throw r.error;vault=r.data;localStorage.setItem(NS+"vault_id",vault);since=null;await pull();await push()},
   trash:()=>[...rows.values()].filter(r=>r.deleted&&r.coll==="creatures"),
   restore:async id=>{for(const r of rows.values())if(r.deleted&&((r.coll==="creatures"&&r.id===id)||(r.coll==="gallery"&&r.data.cid===id))){const x={...r,deleted:false,dirty:true};rows.set(r.k,x);await put(x)}["creatures","gallery"].forEach(notify);push()},

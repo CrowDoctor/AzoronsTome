@@ -1027,10 +1027,10 @@ async function applyImport(p,mode){
 function openData(first){
   const S=window.QSYNC,tr=S?S.trash():[];
   open(`<h2>Data &amp; backup</h2>
-  ${S?`<h3>Cloud sync</h3><div class="meta" id="dstat">${esc(S.status())}</div><div class="acts" style="justify-content:flex-start"><button class="btn ghost" id="dsync">Sync now</button></div>
+  ${S?`<h3>Cloud sync</h3><div class="meta" id="dstat">${esc(S.status())}</div><div class="acts" style="justify-content:flex-start"><button class="btn ghost" id="dsync">Sync now</button><button class="btn" id="dchk">Check connection</button></div><div id="dres"></div>
   <label>Your recovery key${first?" (save it now!)":""}</label><input id="dkey" readonly value="${esc(S.key())}"><div class="meta">Keep this key somewhere safe (password manager or paper). It is the only way to open your data on a new device or after clearing browser data. Anyone who has it can open your data.</div>
   <label>Open my data on this device with a recovery key</label><div class="row2"><input id="dck" placeholder="XXXX-XXXX-XXXX-…"><button class="btn ghost" id="dcb">Connect</button></div><div class="meta" id="dcm"></div>
-  <div class="meta">Mode: ${S.mode}${S.mode!=="prod"?" (test data, kept apart from your live data)":""}</div>`:`<div class="meta">Cloud sync isn’t active in this version. Use the backup buttons below.</div>`}
+  <div class="meta">Mode: ${S.mode}${S.mode!=="prod"?" (test data, kept apart from your live data)":""}</div>`:`<div class="meta">Cloud sync isn’t active in this version (expected on the claude.ai page). On your own website this means sync.js was not loaded: make sure sync.js and config.js sit in the same folder as index.html. Use the backup buttons below.</div>`}
   <h3>Backup</h3><div class="acts" style="justify-content:flex-start"><button class="btn" id="dex">Export backup (JSON)</button><button class="btn ghost" id="dim">Export images only</button></div>
   <h3>Restore from a backup</h3><input type="file" id="dfile" accept=".json,application/json">
   <label><input type="radio" name="dm" value="merge" checked style="width:auto"> Merge: keep everything I have and add what’s missing</label>
@@ -1047,7 +1047,9 @@ function openData(first){
   $("dex").onclick=()=>exp("qadistu-backup-"+stampNow()+".json",makeBackup());$("dim").onclick=()=>exp("qadistu-images-"+stampNow()+".json",makeImages());
   $("dgo").onclick=async()=>{const f=$("dfile").files[0];if(!f)return msg("Choose a backup file first.");
     try{const p=parseBackup(await f.text());msg(await applyImport(p,document.querySelector('input[name=dm]:checked').value))}catch(e){msg("Import stopped, nothing was changed: "+(e.message||e))}};
-  if(S){$("dsync").onclick=async()=>{try{await S.now();$("dstat").textContent=S.status()}catch(e){$("dstat").textContent="Could not sync: "+(e.message||e)}};
+  if(S){$("dchk").onclick=async()=>{$("dres").innerHTML='<div class="meta">Checking…</div>';
+      try{const R=await S.diagnose();$("dres").innerHTML=R.map(r=>`<div class="rl" style="cursor:default;border-left:5px solid ${r.ok?"#4f9d5d":"#c0392b"}"><span style="font-size:1.2rem">${r.ok?"✓":"✗"}</span><span><b>${esc(r.l)}</b><br><small class="meta">${esc(String(r.d||""))}</small>${r.ok?"":`<br><small><b>Fix:</b> ${esc(r.fix||"")}</small>`}</span></div>`).join("")}catch(e){$("dres").textContent="The check itself failed: "+(e.message||e)}};
+    $("dsync").onclick=async()=>{try{await S.now();$("dstat").textContent=S.status()}catch(e){$("dstat").textContent="Could not sync: "+(e.message||e)}};
     $("dcb").onclick=async()=>{try{$("dcm").textContent="Connecting…";await S.claim($("dck").value);$("dcm").textContent="Connected. Your data is loading.";render()}catch(e){$("dcm").textContent="That key was not accepted: "+(e.message||e)}};
     $("sheet").onclick=async e=>{const r=e.target.closest("[data-tr]"),p=e.target.closest("[data-tp]");
       if(r){delSet.delete(r.dataset.tr);await S.restore(r.dataset.tr);openData()}

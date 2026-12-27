@@ -51,6 +51,9 @@ security rules in the SQL file allow. Never use a key that starts with `sb_secre
 - 💾 Saved on this device (cloud not set up): `config.js` is missing the URL or key.
 
 ## If something goes wrong
+- **Not sure what is wrong? Use the built-in check:** open your site, tap the small pill in the bottom left (or press **💾 Data & backup**), then press **Check connection**.
+  It tests every step (config.js, the Supabase library, your project, anonymous sign-in, the database tables and functions) and shows a green ✓ or a red ✗ with the exact fix.
+- Test in the browser first: open `https://YOUR-USERNAME.github.io/AzoronsTome/config.js` and `.../sync.js`. If either shows "404", the files are in the wrong folder (they must sit next to `index.html`).
 - Page not found (404): wait 2 minutes after step 3 of Part 3; check Settings → Pages shows "Your site is live", and that `index.html` is in the repository root.
 - "Anonymous sign-ins are disabled": repeat Part 1 step 2.
 - "function public.vault_create does not exist" or "permission denied": run `001_init.sql` again, wait a minute, reload.
