@@ -1,0 +1,61 @@
+/* sync.js: local-first storage + Supabase sync for The Qadištu. Provides the same small "db" interface the app already uses. */
+(()=>{
+const C=window.QADISTU_CONFIG||{},qs=new URLSearchParams(location.search);
+const MODE=qs.has("local")?"local":qs.has("staging")?"staging":"prod";
+const NS=MODE==="prod"?"vault-":"vault-"+MODE+"-";window.QNS=NS;
+const cfg=MODE==="staging"?C.staging:C.prod,ok=v=>v&&!/^YOUR_/.test(v);
+const cloud=MODE!=="local"&&cfg&&ok(cfg.url)&&ok(cfg.anonKey)&&!!window.supabase;
+let sb,vault=localStorage.getItem(NS+"vault_id"),st=cloud?"sync":"local",err="",since=null,busy=false;
+const rows=new Map(),subs={},snap=c=>({docs:[...rows.values()].filter(r=>r.coll===c&&!r.deleted).map(r=>({id:r.id,data:()=>JSON.parse(JSON.stringify(r.data))}))});
+const notify=c=>(subs[c]||[]).forEach(f=>f(snap(c)));
+const idb=new Promise((ok,no)=>{const r=indexedDB.open("qadistu-"+MODE,1);r.onupgradeneeded=()=>r.result.createObjectStore("d",{keyPath:"k"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const tx=async(m,f)=>{const d=await idb;return new Promise((ok,no)=>{const t=d.transaction("d",m),q=f(t.objectStore("d"));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)})};
+const put=r=>tx("readwrite",s=>s.put(r)),del=k=>tx("readwrite",s=>s.delete(k));
+const pill=document.createElement("div");pill.id="qs";pill.style.cssText="position:fixed;left:10px;bottom:10px;z-index:7;padding:5px 11px;border-radius:14px;font:12px system-ui;background:var(--card,#fff);color:var(--ink,#222);border:1px solid var(--line,#ccc);cursor:pointer;box-shadow:0 2px 8px #0003";
+pill.onclick=()=>window.openData&&window.openData();
+const dirtyN=()=>[...rows.values()].filter(r=>r.dirty).length;
+function show(){const n=dirtyN();pill.textContent=!cloud?(MODE==="local"?"🧪 Test mode: saved on this device only":"💾 Saved on this device (cloud not set up)"):st==="sync"?"⟳ Syncing…":st==="err"?"⚠ Offline: "+n+" change"+(n==1?"":"s")+" safe on this device, will sync":n?"⟳ "+n+" waiting to sync":"✓ Saved to cloud";pill.title=err;pill.style.borderColor=st==="err"?"#d9803a":""}
+const setSt=s=>{st=s;show()};
+async function save(coll,id,d,isDel){const k=coll+"/"+id,o=rows.get(k)||{k,coll,id,base:null};
+  const r={...o,data:isDel?o.data:JSON.parse(JSON.stringify(d)),deleted:!!isDel,dirty:true};rows.set(k,r);await put(r);notify(coll);show();push()}
+const db={collection:n=>({onSnapshot(cb){(subs[n]=subs[n]||[]).push(cb);setTimeout(()=>cb(snap(n)),0)},doc:id=>({set:d=>save(n,id,d,false),delete:()=>save(n,id,null,true)})})};
+window.claude={use:async n=>n==="db"?db:null};
+async function push(){if(!cloud||!vault||busy)return;busy=true;
+  try{for(const r of [...rows.values()].filter(x=>x.dirty)){setSt("sync");
+    const a={p_vault:vault,p_coll:r.coll,p_id:r.id,p_data:r.data,p_base:r.base,p_deleted:r.deleted,p_force:false};
+    let {data:res,error}=await sb.rpc("vault_put",a);if(error)throw error;
+    if(res.conflict){ // never silently lose either side: the other version is kept as a conflict copy inside the backups
+      {const cf={k:"conflict/"+Date.now()+"/"+r.k,coll:"conflict",id:r.id,data:r.base===null?r.data:res.remote.data,base:null,dirty:false,deleted:false};rows.set(cf.k,cf);await put(cf)}
+      if(r.base===null){const x=rows.get(r.k);x.base=res.remote.updated_at;x.data=res.remote.data;x.deleted=res.remote.deleted;x.dirty=false;await put(x);notify(r.coll);continue}
+      ({data:res,error}=await sb.rpc("vault_put",{...a,p_base:res.remote.updated_at,p_force:true}));if(error)throw error}
+    const n={...rows.get(r.k),base:res.updated_at};n.dirty=rows.get(r.k)!==r;rows.set(r.k,n);await put(n)}
+    setSt("ok")}catch(e){err=e.message||String(e);setSt("err");setTimeout(push,15000)}busy=false}
+async function pull(){if(!cloud||!vault)return;let q=sb.from("vault_docs").select("coll,id,data,updated_at,deleted_at").eq("vault_id",vault);if(since)q=q.gt("updated_at",since);
+  const {data,error}=await q;if(error)throw error;
+  for(const x of data){since=!since||x.updated_at>since?x.updated_at:since;const k=x.coll+"/"+x.id,o=rows.get(k);if(o&&(o.dirty||o.base===x.updated_at))continue; // never overwrite unsynced local changes
+    const r={k,coll:x.coll,id:x.id,data:x.data,base:x.updated_at,deleted:!!x.deleted_at,dirty:false};rows.set(k,r);await put(r)}
+  if(data.length)["creatures","gallery","settings"].forEach(notify)}
+const newKey=()=>{const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",b=crypto.getRandomValues(new Uint8Array(24));return[...b].map(x=>A[x%32]).join("").match(/.{4}/g).join("-")};
+async function connect(){
+  sb=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,storageKey:NS+"auth"}});
+  if(!(await sb.auth.getSession()).data.session){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error}
+  if(!vault){const m=await sb.from("vault_members").select("vault_id").limit(1);if(m.error)throw m.error;
+    if(m.data.length)vault=m.data[0].vault_id;else{const key=newKey(),v=await sb.rpc("vault_create",{p_key:key});if(v.error)throw v.error;vault=v.data;localStorage.setItem(NS+"recovery",key);setTimeout(()=>window.openData&&window.openData(true),800)}
+    localStorage.setItem(NS+"vault_id",vault)}
+  await pull();await push();setInterval(()=>pull().then(push).catch(e=>{err=e.message;setSt("err")}),20000);
+  addEventListener("online",()=>pull().then(push).catch(()=>{}));document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull().then(push).catch(()=>{})})}
+addEventListener("beforeunload",e=>{if(dirtyN()){e.preventDefault();e.returnValue=""}});
+(async()=>{for(const r of await tx("readonly",s=>s.getAll()))rows.set(r.k,r);
+  if(!rows.size)try{ // one-time, non-destructive import of data saved by older versions in this browser (originals stay untouched)
+    const old=JSON.parse(localStorage.getItem("vault")||"[]"),og=JSON.parse(localStorage.getItem("vault-gallery")||"[]");
+    for(const c of old){const {id,...d}=c;rows.set("creatures/"+id,{k:"creatures/"+id,coll:"creatures",id,data:d,base:null,dirty:true,deleted:false});await put(rows.get("creatures/"+id))}
+    for(const g of og){const {id,...d}=g;rows.set("gallery/"+id,{k:"gallery/"+id,coll:"gallery",id,data:d,base:null,dirty:true,deleted:false});await put(rows.get("gallery/"+id))}}catch(e){}
+  document.body.appendChild(pill);show();["creatures","gallery","settings"].forEach(notify);
+  if(cloud)connect().catch(e=>{err=e.message||String(e);setSt("err");setTimeout(()=>connect().catch(()=>{}),20000)})})();
+window.QSYNC={mode:MODE,cloud,status:()=>pill.textContent,now:async()=>{await pull();await push()},key:()=>localStorage.getItem(NS+"recovery")||"",
+  claim:async k=>{const r=await sb.rpc("vault_claim",{p_key:k.trim().toUpperCase()});if(r.error)throw r.error;vault=r.data;localStorage.setItem(NS+"vault_id",vault);since=null;await pull();await push()},
+  trash:()=>[...rows.values()].filter(r=>r.deleted&&r.coll==="creatures"),
+  restore:async id=>{for(const r of rows.values())if(r.deleted&&((r.coll==="creatures"&&r.id===id)||(r.coll==="gallery"&&r.data.cid===id))){const x={...r,deleted:false,dirty:true};rows.set(r.k,x);await put(x)}["creatures","gallery"].forEach(notify);push()},
+  purge:async id=>{for(const r of [...rows.values()])if(r.deleted&&((r.coll==="creatures"&&r.id===id)||(r.coll==="gallery"&&r.data.cid===id))){if(cloud&&vault&&!r.dirty&&r.base)await sb.rpc("vault_purge",{p_vault:vault,p_coll:r.coll,p_id:r.id});rows.delete(r.k);await del(r.k)}},
+  conflicts:()=>[...rows.values()].filter(r=>r.coll==="conflict")};
+})();
