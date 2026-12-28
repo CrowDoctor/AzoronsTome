@@ -175,7 +175,7 @@ const SEC=[
 ["tactics","Tactics & encounter notes","How it fights, weaknesses, morale…",["enemy","boss"]],
 ["loot","Loot & rewards","",["enemy","boss"]],
 ["notes","Notes","",["character","enemy","boss"]]];
-let items=[],filter="all",col=null,mode="local",cur={};const dirty={};let botUni="",relSel=null,pg=(()=>{try{return localStorage.getItem((window.QNS||"vault-")+"pg")==="bot"?"bot":"dnd"}catch(e){return"dnd"}})(),themeStore={theme:null,theme_bots:null};const tk=()=>pg==="bot"?"theme_bots":"theme";const delSet=new Set();let sd=null;let ordIds=[],ordBusy=0,dr=null,justDragged=false;let gal=[],galCol=null,viewId=null;const galAdd={},galDel=new Set();
+let items=[],filter="all",col=null,mode="local",cur={};const dirty={};let spellLib=[],spellSeeded=false,botUni="",relSel=null,pg=(()=>{try{return localStorage.getItem((window.QNS||"vault-")+"pg")==="bot"?"bot":"dnd"}catch(e){return"dnd"}})(),themeStore={theme:null,theme_bots:null};const tk=()=>pg==="bot"?"theme_bots":"theme";const delSet=new Set();let sd=null;let ordIds=[],ordBusy=0,dr=null,justDragged=false;let gal=[],galCol=null,viewId=null;const galAdd={},galDel=new Set();
 const galOf=cid=>{const o=(items.find(x=>x.id===cid)||{}).galord||[];return gal.filter(x=>x.cid===cid).sort((a,b)=>{const p=o.indexOf(a.id),q=o.indexOf(b.id);if(p<0&&q<0)return(a.t||0)-(b.t||0);return p<0?1:q<0?-1:p-q})};
 function galReorder(cid,ids){const it=items.find(x=>x.id===cid);if(!it)return;it.galord=ids.filter(Boolean);if(cur&&cur.id===cid)cur.galord=it.galord;persist(it);refreshGal()}
 function galSave(){try{localStorage.setItem("vault-gallery",JSON.stringify(gal))}catch(e){toast("Browser storage is full")}}
@@ -316,7 +316,7 @@ function spellsHtml(i){
   const L=(i.spl||[]).map((x,idx)=>({...x,idx})).filter(x=>x.n);if(!L.length)return"";const g={};L.forEach(x=>(g[x.lv||0]=g[x.lv||0]||[]).push(x));
   const line=x=>`<div class="spl">${x.lv?`<button class="dpip ok ${x.prep?"on":""}" data-a="sprep" data-s="${x.idx}" title="Prepared"></button>`:`<span style="width:18px;flex:none"></span>`}<details><summary><b>${esc(x.n)}</b>${x.conc?'<span class="tg" title="Concentration">C</span>':""}${x.rit?'<span class="tg" title="Ritual">R</span>':""}${x.dm?` <span class="meta">— ${esc(x.dm)}</span>`:""}</summary><div class="spd">${[x.sch,x.ct,x.rg,x.cp,x.du].filter(Boolean).map(esc).join(" · ")}${x.ds?`<div class="notes" style="margin-top:4px;color:var(--ink)">${esc(x.ds)}</div>`:""}</div></details></div>`;
   return `<h3>Spells &amp; cantrips</h3>${L.some(x=>x.lv>0)?`<div class="meta" id="prepcount">${prepText(i)}</div>`:""}`+Object.keys(g).sort((a,b)=>a-b).map(l=>`<div class="meta" style="margin-top:8px;text-transform:uppercase;letter-spacing:.08em;font-size:.7rem">${+l?"Level "+l:"Cantrips"}</div>`+g[l].sort((a,b)=>a.n.localeCompare(b.n)).map(line).join("")).join("")}
-function spRow(x,k,open){const f=(key,label,ph)=>`<div><label>${label}</label><input data-s="${key}" value="${esc(x[key])}" placeholder="${esc(ph||"")}"></div>`;
+function spRow(x,k,open){const f=(key,label,ph)=>`<div><label>${label}</label><input data-s="${key}" ${key==="n"?'list="spnames"':""} value="${esc(x[key])}" placeholder="${esc(ph||"")}"></div>`;
   return `<details class="spf" ${open?"open":""}><summary><b>${esc(x.n||"New spell")}</b> <span class="meta">${x.lv?"Level "+x.lv:"Cantrip"}</span><button type="button" class="btn del" data-sx="${k}" style="float:right;padding:1px 8px">×</button></summary>
   <div class="row2">${f("n","Name")}<div><label>Level</label><select data-s="lv">${[0,1,2,3,4,5,6,7,8,9].map(l=>`<option value="${l}" ${l===+x.lv?"selected":""}>${l?"Level "+l:"Cantrip"}</option>`).join("")}</select></div></div>
   <div class="row2"><div><label>School</label><select data-s="sch"><option value="">Choose…</option>${SCH.map(c=>`<option ${c===x.sch?"selected":""}>${c}</option>`).join("")}</select></div>${f("ct","Casting time","1 action")}</div>
@@ -466,13 +466,15 @@ function loadLocal(){try{return JSON.parse(localStorage.getItem("vault")||"[]")}
 function saveLocal(){try{localStorage.setItem("vault",JSON.stringify(items))}catch(e){$("status").textContent="Browser storage is full or unavailable."}}
 async function init(){
   try{themeStore.theme=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"theme")||"null");themeStore.theme_bots=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"theme_bots")||"null")}catch(e){}
+  try{const j=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"spells")||"null");if(j){spellLib=Array.isArray(j.list)?j.list:[];spellSeeded=!!j.seeded}}catch(e){}
   theme=themeStore[tk()];filter=pg==="bot"?"bot":"all";applyMode();
   try{ordIds=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"order")||"[]")}catch(e){}
   render();let db=null;
   try{db=await Promise.race([claude.use("db"),new Promise(r=>setTimeout(()=>r(null),10000))])}catch(e){}
   if(db){mode="db";col=db.collection("creatures");setCol=db.collection("settings");galCol=db.collection("gallery");
     galCol.onSnapshot(q=>{const m=q.docs.map(d=>({...JSON.parse(JSON.stringify(d.data()||{})),id:d.id})).filter(x=>!galDel.has(x.id));Object.values(galAdd).forEach(a=>{if(!m.some(x=>x.id===a.id))m.push(a)});gal=m;refreshGal()},()=>{});
-    setCol.onSnapshot(q=>{for(const k of ["theme","theme_bots"]){const d=q.docs.find(x=>x.id===k);if(d){themeStore[k]=JSON.parse(JSON.stringify(d.data()));if(k===tk()){theme=themeStore[k];applyMode()}}}
+    setCol.onSnapshot(q=>{const sdoc=q.docs.find(x=>x.id==="spells");if(sdoc){const j=JSON.parse(JSON.stringify(sdoc.data()||{}));spellLib=Array.isArray(j.list)?j.list:[];spellSeeded=!!j.seeded}
+      for(const k of ["theme","theme_bots"]){const d=q.docs.find(x=>x.id===k);if(d){themeStore[k]=JSON.parse(JSON.stringify(d.data()));if(k===tk()){theme=themeStore[k];applyMode()}}}
       const o=q.docs.find(x=>x.id==="order");if(o&&!ordBusy){const n=(JSON.parse(JSON.stringify(o.data()||{})).ids)||[];if(JSON.stringify(n)!==JSON.stringify(ordIds)){ordIds=n;render()}}},()=>{});
     $("status").textContent="Saved to your vault. Your entries will be here next time you open this page.";
     col.onSnapshot(s=>{items=s.docs.filter(d=>!delSet.has(d.id)).map(d=>{const n={...JSON.parse(JSON.stringify(d.data()||{})),id:d.id},o=dirty[d.id]?dirty[d.id].it:items.find(x=>x.id===d.id);return o&&(o._t||0)>(n._t||0)?o:n});render()},()=>{});
@@ -756,7 +758,17 @@ function collect(){
     const old=cur.slots||{};cur.slots={};for(let l=1;l<=9;l++){const m=parseInt($("sl_"+l).value)||0;if(m>0)cur.slots[l]={max:m,used:Math.min((old[l]||{}).used||0,m)}}}
 }
 const inp=(k,l,ph="")=>`<div><label>${l}</label><input id="f_${k}" value="${esc(cur[k])}" placeholder="${esc(ph)}"></div>`;
-function drawForm(){if(cur.type==="bot")return botDraw();
+const spKey=n=>String(n||"").trim().toLowerCase();
+function saveSpells(){spellSeeded=true;persistTheme("spells",{list:spellLib,seeded:true})}
+function allSpells(){ // your personal spell library; the first time it is filled from spells you already entered on characters
+  if(!spellSeeded&&items.length){const m=new Map();items.forEach(c=>(c.spl||[]).forEach(x=>{if(x.n&&!m.has(spKey(x.n)))m.set(spKey(x.n),{...x,prep:false})}));spellLib=[...m.values()];saveSpells()}
+  return spellLib.slice().sort((a,b)=>(a.lv||0)-(b.lv||0)||String(a.n).localeCompare(b.n))}
+function rememberSpells(list){let ch=false;list.forEach(x=>{if(!x.n)return;const e={...x,prep:false},i=spellLib.findIndex(y=>spKey(y.n)===spKey(x.n));
+  if(i<0){spellLib.push(e);ch=true}else if(JSON.stringify({...spellLib[i],prep:false})!==JSON.stringify(e)){spellLib[i]=e;ch=true}});if(ch)saveSpells()}
+function autoSpell(inp){const r=inp.closest(".spf");if(!r)return;const g=k=>r.querySelector(`[data-s="${k}"]`),F=["sch","ct","rg","cp","du","dm","ds"];
+  if(F.some(k=>V(g(k).value)))return;const m=spellLib.find(y=>spKey(y.n)===spKey(inp.value));if(!m)return;
+  F.forEach(k=>g(k).value=m[k]||"");g("lv").value=m.lv;g("conc").checked=!!m.conc;g("rit").checked=!!m.rit;inp.value=m.n;toast("Filled in from your spell library",1800)}
+function drawForm(){if(cur.type==="bot")return botDraw();const SL=allSpells();
   const c=cur.type==="character";
   open(`<h2>${cur.id?"Edit":"New"} entry</h2>
   <h3>Basics</h3>
@@ -792,7 +804,9 @@ function drawForm(){if(cur.type==="bot")return botDraw();
   <div class="slots">${[1,2,3,4,5,6,7,8,9].map(l=>`<div><label>Lvl ${l}</label><input type="number" min="0" max="9" id="sl_${l}" value="${(cur.slots||{})[l]?cur.slots[l].max:""}"></div>`).join("")}</div>
   <h3>Spells &amp; cantrips</h3>
   <div id="sprows"></div>
-  <div class="row2" style="margin-top:6px"><select id="sqa"><option value="">Blank spell</option>${SPQ.map((x,k)=>`<option value="${k}">${x.n} (${x.lv?"level "+x.lv:"cantrip"})</option>`).join("")}</select><button type="button" class="btn ghost" id="addsp">+ Add spell</button></div>
+  <div class="row2" style="margin-top:6px"><select id="sqa"><option value="">Blank spell</option>${SL.length?`<optgroup label="Your spells">${SL.map((x,k)=>`<option value="L${k}">${esc(x.n)} (${x.lv?"level "+x.lv:"cantrip"})</option>`).join("")}</optgroup>`:""}<optgroup label="Common spells">${SPQ.map((x,k)=>`<option value="${k}">${x.n} (${x.lv?"level "+x.lv:"cantrip"})</option>`).join("")}</optgroup></select><button type="button" class="btn ghost" id="addsp">+ Add spell</button></div>
+  <datalist id="spnames">${SL.map(x=>`<option value="${esc(x.n)}">`).join("")}</datalist>
+  ${SL.length?`<details class="tpl"><summary>My spell library (${SL.length})</summary><div class="meta" style="margin:4px 0">Spells you fill in are remembered here automatically. Pick them from the list above, or just type the name in a blank spell and the details fill in. “Remove” only forgets it in the library; your characters keep their copies.</div>${SL.map(x=>`<div class="rr"><span style="flex:1">${esc(x.n)} <span class="meta">${x.lv?"level "+x.lv:"cantrip"}</span></span><button type="button" class="btn del" data-sld="${esc(x.n)}">Remove</button></div>`).join("")}</details>`:""}
   <h3>Class resources <small class="meta" style="text-transform:none;letter-spacing:0">(rage, ki, channel divinity…)</small></h3>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0 8px"><input type="checkbox" id="f_auto" style="width:auto" ${cur.noauto?"":"checked"}> Show standard class abilities automatically (Channel Divinity, Rage, Ki…)</label>
   <div id="resrows"></div>
@@ -818,25 +832,25 @@ function drawForm(){if(cur.type==="bot")return botDraw();
   $("c").onclick=close;
   $("f_type").onchange=()=>{collect();drawForm()};
   $("sheet").oninput=$("sheet").onchange=e=>{
-    if(!$("f_type"))return;const t=e.target.id||"";if(t==="f_colorpick"){cur.color=e.target.value;document.querySelectorAll(".sw").forEach(x=>x.classList.remove("on"))}if(t==="f_clssel")$("f_clsx").style.display=e.target.value==="__o"?"":"none";
+    if(!$("f_type"))return;if(e.type==="change"&&e.target.dataset&&e.target.dataset.s==="n")autoSpell(e.target);const t=e.target.id||"";if(t==="f_colorpick"){cur.color=e.target.value;document.querySelectorAll(".sw").forEach(x=>x.classList.remove("on"))}if(t==="f_clssel")$("f_clsx").style.display=e.target.value==="__o"?"":"none";
     if(t.startsWith("se_")&&e.target.checked)$("sp_"+t.slice(3)).checked=true;
     if(t.startsWith("sp_")&&!e.target.checked)$("se_"+t.slice(3)).checked=false;
     calcForm()};
-  $("sheet").onclick=e=>{const sox=e.target.closest("[data-sox]");if(sox){collect();cur.songs.splice(+sox.dataset.sox,1);songRows();return}const sx=e.target.closest("[data-sx]");if(sx){e.preventDefault();collect();cur.spl.splice(+sx.dataset.sx,1);spRows();return}const gd=e.target.closest("[data-gd]");if(gd){delGal(gd.dataset.gd);galEd();return}const pm=e.target.closest("[data-pm]");if(pm){collect();cur.pal.splice(+pm.dataset.pm,1);palRows();return}const rm=e.target.closest("[data-rm]");if(rm){collect();cur.res.splice(+rm.dataset.rm,1);resRows();return}const w=e.target.closest(".sw");if(!w)return;
+  $("sheet").onclick=e=>{const sox=e.target.closest("[data-sox]");if(sox){collect();cur.songs.splice(+sox.dataset.sox,1);songRows();return}const sld=e.target.closest("[data-sld]");if(sld){collect();spellLib=spellLib.filter(y=>spKey(y.n)!==spKey(sld.dataset.sld));saveSpells();drawForm();return}const sx=e.target.closest("[data-sx]");if(sx){e.preventDefault();collect();cur.spl.splice(+sx.dataset.sx,1);spRows();return}const gd=e.target.closest("[data-gd]");if(gd){delGal(gd.dataset.gd);galEd();return}const pm=e.target.closest("[data-pm]");if(pm){collect();cur.pal.splice(+pm.dataset.pm,1);palRows();return}const rm=e.target.closest("[data-rm]");if(rm){collect();cur.res.splice(+rm.dataset.rm,1);resRows();return}const w=e.target.closest(".sw");if(!w)return;
     cur.color=cur.color===w.dataset.c||!w.dataset.c?"":w.dataset.c;
     document.querySelectorAll(".sw").forEach(x=>x.classList.toggle("on",(x.dataset.c||"")===(cur.color||"")))};
   resRows();
   if($("galfile")){galEd();sortable($("galed"),".gi",null,ids=>galReorder(cur.id,ids));$("galfile").onchange=async e=>{for(const f of e.target.files){if(galOf(cur.id).length>=6){toast("The moodboard holds up to 6 pictures.");break}await addGal(cur.id,f)}e.target.value="";galEd()}}
   if($("songrows")){songRows();$("addsong").onclick=()=>{collect();if(cur.songs.length<5)cur.songs.push({t:"",u:""});songRows()}}
   if($("palrows")){palRows();sortable($("palrows"),".pc",".dh",()=>{collect();palRows()});$("addpal").onclick=()=>{collect();cur.pal=cur.pal||[];if(cur.pal.length<10)cur.pal.push("#8a1c1c");palRows()}}
-  if($("sprows")){spRows();$("addsp").onclick=()=>{collect();const q=$("sqa").value;cur.spl=cur.spl||[];cur.spl.push(q!==""?{...SPQ[+q]}:{n:"",lv:1});spRows(cur.spl.length-1);$("sqa").value=""}}
+  if($("sprows")){spRows();$("addsp").onclick=()=>{collect();const q=$("sqa").value;cur.spl=cur.spl||[];cur.spl.push(q===""?{n:"",lv:1}:q[0]==="L"?{...SL[+q.slice(1)]}:{...SPQ[+q]});spRows(cur.spl.length-1);$("sqa").value=""}}
   $("addres").onclick=()=>{collect();const p=RESP.find(x=>x[0]===$("respre").value);cur.res=cur.res||[];cur.res.push({n:p[0]==="Custom…"?"":p[0],max:presetMax(p[0],cur),reset:p[2],used:0});resRows()};
   $("autoslots").onclick=()=>{collect();const r=autoSlots(cur);for(let l=1;l<=9;l++)$("sl_"+l).value=r[l]||"";calcForm()};
   calcForm();
   $("f_img").onchange=async e=>{const f=e.target.files[0];if(!f)return;
     cur.img=await shrink(f);const p=$("prev");p.style.display="block";p.style.backgroundImage=`url('${cur.img}')`};
   $("s").onclick=()=>{collect();if(!cur.name){$("f_name").focus();return}
-    cur.res=(cur.res||[]).filter(r=>r.n);cur.spl=(cur.spl||[]).filter(x=>x.n);cur.songs=(cur.songs||[]).filter(x=>x.t||x.u).slice(0,5);cur.song="";cur.songurl="";const mx=parseInt(cur.hp);if(!isNaN(mx)&&cur.curhp>mx)cur.curhp=mx;
+    cur.res=(cur.res||[]).filter(r=>r.n);cur.spl=(cur.spl||[]).filter(x=>x.n);rememberSpells(cur.spl);cur.songs=(cur.songs||[]).filter(x=>x.t||x.u).slice(0,5);cur.song="";cur.songurl="";const mx=parseInt(cur.hp);if(!isNaN(mx)&&cur.curhp>mx)cur.curhp=mx;
     const it={...cur,id:cur.id||("c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),img:cur.img||""};
     persist(it);close()};
 }
@@ -1003,7 +1017,7 @@ async function dlJson(n,o){const txt=JSON.stringify(o),D=await getDl();
   if(D){try{await D.save({filename:n,data:txt});return true}catch(e){throw new Error(e&&e.code==="declined"?"The save was cancelled.":(e&&e.message)||"The browser blocked the download.")}}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"}));a.download=n;document.body.appendChild(a);a.click();a.remove();return true}
 const stampNow=()=>new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");
-const makeBackup=()=>({app:"qadistu",schema:1,exported_at:new Date().toISOString(),creatures:items.map(x=>({...x})),gallery:gal.map(x=>({...x})),settings:{theme:themeStore.theme||null,theme_bots:themeStore.theme_bots||null,order:ordIds}});
+const makeBackup=()=>({app:"qadistu",schema:1,exported_at:new Date().toISOString(),creatures:items.map(x=>({...x})),gallery:gal.map(x=>({...x})),settings:{theme:themeStore.theme||null,theme_bots:themeStore.theme_bots||null,order:ordIds,spells:spellLib}});
 const makeImages=()=>({app:"qadistu-images",schema:1,exported_at:new Date().toISOString(),images:[...items.filter(x=>x.img).map(x=>({kind:"portrait",cid:x.id,name:x.name,img:x.img})),...gal.map(g=>({kind:"moodboard",id:g.id,cid:g.cid,img:g.img}))]});
 function parseBackup(txt){let j;try{j=JSON.parse(txt)}catch(e){throw"This file is not valid JSON."}
   if(j&&j.app==="qadistu-images"){if(!Array.isArray(j.images)||j.images.some(x=>!x||typeof x.img!=="string"||!x.img.startsWith("data:image/")||typeof x.cid!=="string"))throw"The images file has an invalid entry.";return{images:j.images}}
@@ -1022,6 +1036,7 @@ async function applyImport(p,mode){
   for(const g of p.ga)if(await putGal({...g}))m++;
   const st=p.settings||{};for(const k of ["theme","theme_bots"])if(st[k]&&(mode==="replace"||!themeStore[k])){themeStore[k]=st[k];persistTheme(k,st[k])}
   theme=themeStore[tk()];applyMode();
+  if(Array.isArray(st.spells)&&st.spells.length){const m=new Map(mode==="replace"?[]:spellLib.map(x=>[spKey(x.n),x]));st.spells.forEach(x=>{if(x&&x.n&&(mode==="replace"||!m.has(spKey(x.n))))m.set(spKey(x.n),{...x,prep:false})});spellLib=[...m.values()];saveSpells()}
   if(Array.isArray(st.order)&&(mode==="replace"||!ordIds.length)){ordIds=st.order;saveOrder()}
   render();refreshGal();return n+" entries and "+m+" moodboard images added."+(mode==="merge"?" Existing entries were kept as they were.":"")}
 async function drawAcc(){
