@@ -567,7 +567,7 @@ const secH=(i,k)=>{const s=SEC.find(x=>x[0]===k);return i[k]&&i[k].trim()?`<h3>$
 function monster(i){
   const abil=AB.some(a=>i[a])?`<h3>Ability scores</h3><div class="abil">${AB.map(a=>`<div class="stat"><span>${a}</span><b>${esc(i[a]||"–")}</b><i>${mod(i[a])}</i></div>`).join("")}</div>`:"";
   const secs=SEC.filter(s=>s[3].includes(i.type)).map(s=>secH(i,s[0])).join("");
-  return `<span class="tag ${i.type}">${i.type}</span><h2 style="margin-bottom:2px">${esc(i.name)}</h2>
+  return `<div class="tb"><span class="tag ${i.type}">${i.type}</span>${expBtn()}</div>${expMenu()}<h2 style="margin-bottom:2px">${esc(i.name)}</h2>
   <div class="meta">${esc(sub(i))}${i.align?"<br>"+esc(normAlign(i.align)):""}</div>
   ${i.img?`<div class="big" style="background-image:url('${i.img}');margin-top:10px"></div>`:""}
   ${hpBlock(i)}<div class="stats">${st(i.level,"CR")}${st(i.hp,"Max HP")}${st(i.ac,"AC")}${st(i.speed,"Speed")}${st("+"+pb(i),"Prof.")}${st(i.dex?mod(i.dex):"","Init.")}${st(10+skB(i,SK[11]),"Passive Perc.")}</div>
@@ -655,10 +655,45 @@ function openCombat(i){
   cwId=i.id;cwDraft=null;drawCw();w.scrollTop=0}
 const closeCombat=()=>{cwDraft=null;const w=$("cw");if(w)w.classList.remove("open")};
 document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;{const cr=$("cr");if(cr&&cr.classList.contains("open")){$("crx").click();return}}const w=$("cw");if(w&&w.classList.contains("open"))closeCombat();else if($("m").classList.contains("open"))close()});
+/* ---------- export of D&D sheets (txt / printable html / re-importable json) ---------- */
+function sheetModel(i){
+  const c=i.type==="character",B=[],kv=(t,rows)=>{rows=rows.filter(r=>r&&V(r[1])!=="");if(rows.length)B.push({k:"kv",title:t,rows})},mk=n=>["","●","◆"][n||0];
+  kv("Overview",c?[["Race",i.race],["Class",[i.cls,i.sub&&"("+i.sub+")",i.level].filter(Boolean).join(" ")],["Background",i.bg],["Alignment",normAlign(i.align)]]:[["Kind",i.kind],["Class",i.cls?[i.cls,i.sub&&"("+i.sub+")",i.clvl].filter(Boolean).join(" "):""],["Challenge rating",i.level],["Alignment",normAlign(i.align)]]);
+  kv("Combat",[["Hit points",V(i.hp)?curHp(i)+" / "+V(i.hp)+(i.thp?" (+"+i.thp+" temporary)":""):""],["Armor class",i.ac],["Speed",i.speed],["Initiative",sg(am(i,"dex"))],["Proficiency bonus","+"+pb(i)],["Passive Perception",10+skB(i,SK.find(x=>x[0]==="perception"))],...(c&&hdTot(i)?[["Hit dice",hdCur(i)+" / "+hdTot(i)+" "+hdType(i)]]:[])]);
+  if(AB.some(a=>V(i[a]))){B.push({k:"abil",title:"Ability scores",rows:AB.map(a=>[a.toUpperCase(),V(i[a])||"-",V(i[a])?mod(i[a]):""])});
+    B.push({k:"kv",title:"Saving throws (● = proficient)",rows:AB.map(a=>[a.toUpperCase(),sg(svB(i,a))+((i.saves||{})[a]?" ●":"")])});
+    B.push({k:"kv",title:"Skills (● proficient, ◆ expertise)",rows:SK.map(k=>[k[1]+" ("+k[2].toUpperCase()+")",sg(skB(i,k))+(mk((i.skills||{})[k[0]])?" "+mk((i.skills||{})[k[0]]):"")])})}
+  const x=sc(i);if(x)kv("Spellcasting",[["Ability",x.ab.toUpperCase()],["Spell save DC",x.dc],["Spell attack",sg(x.atk)],x.prep!=null?["Prepared spells",x.prep]:null]);
+  const g=getSlots(i);kv("Spell slots",Object.keys(g).filter(l=>g[l].max>0).map(l=>["Level "+l,(g[l].max-g[l].used)+" of "+g[l].max+" left"]));
+  kv("Class abilities & resources",allRes(i).map(r=>[r.n,(r.max-r.used)+" of "+r.max+" left ("+({short:"short rest",long:"long rest",none:"manual"}[r.reset]||"")+")"]));
+  const sp=(i.spl||[]).filter(y=>y.n);if(sp.length){const gr={};sp.forEach(y=>(gr[y.lv||0]=gr[y.lv||0]||[]).push(y));
+    B.push({k:"spells",title:"Spells & cantrips",groups:Object.keys(gr).sort((a,b)=>a-b).map(l=>({lv:+l?"Level "+l:"Cantrips",items:gr[l].sort((a,b)=>a.n.localeCompare(b.n)).map(y=>({n:y.n,tags:(y.conc?"(C)":"")+(y.rit?"(R)":"")+(+l&&y.prep?" ● prepared":""),meta:[y.sch,y.ct,y.rg,y.cp,y.du,y.dm].filter(Boolean).join(" · "),desc:V(y.ds)}))}))})}
+  SEC.filter(t=>t[3].includes(i.type)&&V(i[t[0]])).forEach(t=>B.push({k:"text",title:t[1].split(" (")[0],text:V(i[t[0]])}));
+  if(c){const z=ZOD.find(y=>y[0]===i.zodiac);kv("Extras",[["Motto",i.motto],["Pronouns",i.pronouns],["Age",i.age],["Deity / patron",i.deity],["Zodiac",z?z[0]+" ("+z[2]+")":""],["Tarot card",i.tarot?i.tarot+(i.tarotrev?" (reversed)":"")+": "+tarotMean(i.tarot)+(i.tarotnote?" – "+i.tarotnote:""):""],["Flower",[i.flower,i.flowermean].filter(Boolean).join(": ")],["Greatest fear",i.fear],["Biggest dream or goal",i.dream],["Quirk or habit",i.quirk],["Companion",i.companion],["Theme songs",(i.songs||[]).map(y=>[y.t,y.u].filter(Boolean).join(" ")).join("; ")],["Favorite lyric",i.lyric]])}
+  return{name:i.name,type:i.type,img:i.img,blocks:B}}
+function sheetTxt(m){const o=[m.name+" ("+m.type+")","=".repeat((m.name+" ("+m.type+")").length),""];
+  m.blocks.forEach(b=>{o.push(b.title.toUpperCase(),"-".repeat(b.title.length));
+    if(b.k==="kv")b.rows.forEach(r=>o.push(r[0]+": "+r[1]));else if(b.k==="abil")o.push(b.rows.map(r=>r[0]+" "+r[1]+(r[2]?" ("+r[2]+")":"")).join("   "));else if(b.k==="text")o.push(b.text);
+    else b.groups.forEach(g=>{o.push(g.lv);g.items.forEach(y=>{o.push("  - "+y.n+(y.tags?" "+y.tags:"")+(y.meta?"  ["+y.meta+"]":""));if(y.desc)o.push("      "+y.desc.replace(/\n/g,"\n      "))})});o.push("")});return o.join("\n")}
+function sheetHtml(m){
+  const body=m.blocks.map(b=>`<h2>${esc(b.title)}</h2>`+(b.k==="kv"?`<table>${b.rows.map(r=>`<tr><th>${esc(r[0])}</th><td>${esc(String(r[1]))}</td></tr>`).join("")}</table>`:b.k==="abil"?`<div class="ab">${b.rows.map(r=>`<div><b>${esc(r[0])}</b><span>${esc(r[2]||"")}</span><small>${esc(r[1])}</small></div>`).join("")}</div>`:b.k==="text"?`<p class="tx">${esc(b.text)}</p>`:b.groups.map(g=>`<h3>${esc(g.lv)}</h3>`+g.items.map(y=>`<div class="sp"><b>${esc(y.n)}</b> ${esc(y.tags)}${y.meta?`<br><small>${esc(y.meta)}</small>`:""}${y.desc?`<p class="tx">${esc(y.desc)}</p>`:""}</div>`).join("")).join(""))).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(m.name)}</title><style>
+body{font:15px/1.45 Georgia,serif;color:#222;max-width:860px;margin:24px auto;padding:0 18px}h1{margin:0;font-size:2rem}h2{border-bottom:2px solid #8a1c1c;color:#8a1c1c;font-size:1rem;text-transform:uppercase;letter-spacing:.08em;margin:22px 0 6px;break-after:avoid}h3{margin:10px 0 4px;font-size:.9rem;color:#555}
+.top{display:flex;gap:16px;align-items:center}.top img{width:110px;height:110px;object-fit:cover;border-radius:8px;border:1px solid #ccc}table{border-collapse:collapse;width:100%}th{text-align:left;width:34%;font-weight:600;padding:3px 8px 3px 0;vertical-align:top}td{padding:3px 0}tr{border-bottom:1px dotted #ccc}
+.ab{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.ab div{border:1px solid #bbb;border-radius:8px;text-align:center;padding:6px}.ab b{display:block;font-size:.75rem;letter-spacing:.1em}.ab span{display:block;font-size:1.4rem}.ab small{color:#555}.sp{margin:6px 0;break-inside:avoid}.tx{white-space:pre-wrap;margin:4px 0}
+button{padding:8px 14px;font:inherit;cursor:pointer}@media print{button{display:none}body{margin:0}}</style></head><body><div class="top">${m.img?`<img src="${m.img}" alt="">`:""}<div style="flex:1"><h1>${esc(m.name)}</h1><div>${esc(m.type)}</div></div><button onclick="print()">Print / Save as PDF</button></div>${body}</body></html>`}
+async function expAct(k,it){
+  if(k==="menu"){const m=$("expmenu");if(m)m.style.display=m.style.display==="none"?"flex":"none";return}
+  const fn=((it.name||"sheet").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"-")||"sheet");
+  try{if(k==="txt")await dlText(fn+".txt",sheetTxt(sheetModel(it)));else if(k==="html")await dlText(fn+".html",sheetHtml(sheetModel(it)),"text/html;charset=utf-8");
+    else await dlText(fn+".json",JSON.stringify({app:"qadistu",schema:1,exported_at:new Date().toISOString(),creatures:[it],gallery:galOf(it.id).map(y=>({...y})),settings:{}}),"application/json");
+    toast("Saved "+fn+"."+k,2200)}catch(e){toast("Could not save: "+(e.message||e),4000)}}
+const expBtn=()=>`<button class="btn ghost" data-exp="menu" style="padding:6px 12px">⬇ Export</button>`;
+const expMenu=()=>`<div id="expmenu" class="acts" style="display:none;justify-content:flex-end;margin:0 0 8px;gap:6px"><button class="btn" data-exp="txt">.txt (text sheet)</button><button class="btn" data-exp="html">.html (print / PDF)</button><button class="btn" data-exp="json">.json (can be imported again)</button></div>`;
 function charSheet(i){
   const B=(v,l)=>`<div class="bx"><b>${esc(v==null||v===""?"–":v)}</b><span>${l}</span></div>`;
   const mk=n=>["○","●","◆"][n||0];
-  return `<div class="tb"><span class="tag character">character</span>${combatBtn()}</div><div class="ch-head">${i.img?`<div class="portrait" style="background-image:url('${i.img}')"></div>`:""}
+  return `<div class="tb"><span class="tag character">character</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${expBtn()}${combatBtn()}</span></div>${expMenu()}<div class="ch-head">${i.img?`<div class="portrait" style="background-image:url('${i.img}')"></div>`:""}
   <div style="flex:1;min-width:0"><h2 style="margin:0 0 8px">${esc(i.name)}</h2>
   <div class="row4">${B([i.cls,i.level].filter(Boolean).join(" "),"Class & level")}${B(i.sub,"Subclass")}${B(i.race,"Race")}${B(i.bg,"Background")}</div>
   <div class="meta" style="margin-top:6px">${esc(normAlign(i.align))}</div></div></div>
@@ -730,7 +765,7 @@ function view(id,keep){
     ac.innerHTML=`<span style="flex:1;align-self:center;min-width:140px">Delete ${esc(g().name)} forever?</span><button class="btn ghost" id="dn">Cancel</button><button class="btn del" id="dy">Yes, delete</button>`;
     $("dn").onclick=()=>view(id,true);$("dy").onclick=()=>{remove(id);close()}};
   const v=document.querySelector("#sheet .v"),gv=$("galview");if(gv){sortable(gv,".gi",null,ids=>galReorder(id,ids))}
-  v.onclick=e=>{const tx=e.target.closest("[data-txt]");if(tx){txtAct(tx.dataset.txt,g());return}const bo=e.target.closest("[data-open]");if(bo){view(bo.dataset.open);return}if(e.target.closest("[data-relmap]")){relSel=i.id;openRelMap();return}const lb=e.target.closest("[data-lb]");if(lb){if(!justDragged)lightbox(lb.dataset.lb);return}const b=e.target.closest("[data-a]");if(!b)return;try{act(g(),b)}catch(err){toast("Error: "+(err&&err.message||err))}};
+  v.onclick=e=>{const ex=e.target.closest("[data-exp]");if(ex){expAct(ex.dataset.exp,g());return}const tx=e.target.closest("[data-txt]");if(tx){txtAct(tx.dataset.txt,g());return}const bo=e.target.closest("[data-open]");if(bo){view(bo.dataset.open);return}if(e.target.closest("[data-relmap]")){relSel=i.id;openRelMap();return}const lb=e.target.closest("[data-lb]");if(lb){if(!justDragged)lightbox(lb.dataset.lb);return}const b=e.target.closest("[data-a]");if(!b)return;try{act(g(),b)}catch(err){toast("Error: "+(err&&err.message||err))}};
   v.onchange=e=>{const f=e.target.dataset.f;if(!f)return;const it=g();let n=Math.max(0,parseInt(e.target.value)||0);const m=parseInt(it.hp);
     if(f==="curhp"&&!isNaN(m))n=Math.min(n,m);it[f]=n;persist(it);hpRefresh(it)};
 }
@@ -1043,9 +1078,9 @@ function cropPicture(src){
     $("crx").onclick=()=>done(null);
     $("cro").onclick=()=>{const o=document.createElement("canvas");o.width=o.height=640;draw(o,640);done(o.toDataURL("image/jpeg",.85))};
     paint()})}
-async function dlText(n,txt){const D=await getDl();
+async function dlText(n,txt,mime){const D=await getDl();
   if(D){try{await D.save({filename:n,data:txt});return true}catch(e){throw new Error(e&&e.code==="declined"?"The save was cancelled.":(e&&e.message)||"The browser blocked the download.")}}
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain;charset=utf-8"}));a.download=n;document.body.appendChild(a);a.click();a.remove();return true}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:mime||"text/plain;charset=utf-8"}));a.download=n;document.body.appendChild(a);a.click();a.remove();return true}
 async function dlJson(n,o){const txt=JSON.stringify(o),D=await getDl();
   if(D){try{await D.save({filename:n,data:txt});return true}catch(e){throw new Error(e&&e.code==="declined"?"The save was cancelled.":(e&&e.message)||"The browser blocked the download.")}}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"}));a.download=n;document.body.appendChild(a);a.click();a.remove();return true}
