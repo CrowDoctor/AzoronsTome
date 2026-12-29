@@ -654,7 +654,7 @@ function openCombat(i){
     w.onclick=e=>{if(e.target.id==="cw")return closeCombat();const b=e.target.closest("[data-ce]");if(b)cwAct(b)};document.body.appendChild(w)}
   cwId=i.id;cwDraft=null;drawCw();w.scrollTop=0}
 const closeCombat=()=>{cwDraft=null;const w=$("cw");if(w)w.classList.remove("open")};
-document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;const w=$("cw");if(w&&w.classList.contains("open"))closeCombat();else if($("m").classList.contains("open"))close()});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;{const cr=$("cr");if(cr&&cr.classList.contains("open")){$("crx").click();return}}const w=$("cw");if(w&&w.classList.contains("open"))closeCombat();else if($("m").classList.contains("open"))close()});
 function charSheet(i){
   const B=(v,l)=>`<div class="bx"><b>${esc(v==null||v===""?"–":v)}</b><span>${l}</span></div>`;
   const mk=n=>["○","●","◆"][n||0];
@@ -811,7 +811,7 @@ function drawForm(){if(cur.type==="bot")return botDraw();const SL=allSpells();
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0 8px"><input type="checkbox" id="f_auto" style="width:auto" ${cur.noauto?"":"checked"}> Show standard class abilities automatically (Channel Divinity, Rage, Ki…)</label>
   <div id="resrows"></div>
   <div class="row2" style="margin-top:6px"><select id="respre">${RESP.map(p=>`<option>${p[0]}</option>`).join("")}</select><button type="button" class="btn ghost" id="addres">+ Add resource</button></div>
-  <h3>Image</h3><input type="file" id="f_img" accept="image/*">
+  <h3>Image</h3><input type="file" id="f_img" accept="image/*"><button type="button" class="btn ghost" id="f_imgadj" style="margin-top:6px;display:${cur.img?"":"none"}">Adjust current picture</button>
   <div class="big" id="prev" style="${cur.img?`background-image:url('${cur.img}')`:"display:none"};margin-top:8px"></div>
   ${SEC.filter(s=>s[3].includes(cur.type)).map(s=>`<h3>${s[1]}</h3><textarea id="f_${s[0]}" rows="${["backstory","notes","classf"].includes(s[0])?6:4}" placeholder="${esc(s[2])}">${esc(cur[s[0]])}</textarea>`).join("")}
   ${c?`<h3>Character extras</h3>
@@ -847,8 +847,9 @@ function drawForm(){if(cur.type==="bot")return botDraw();const SL=allSpells();
   $("addres").onclick=()=>{collect();const p=RESP.find(x=>x[0]===$("respre").value);cur.res=cur.res||[];cur.res.push({n:p[0]==="Custom…"?"":p[0],max:presetMax(p[0],cur),reset:p[2],used:0});resRows()};
   $("autoslots").onclick=()=>{collect();const r=autoSlots(cur);for(let l=1;l<=9;l++)$("sl_"+l).value=r[l]||"";calcForm()};
   calcForm();
-  $("f_img").onchange=async e=>{const f=e.target.files[0];if(!f)return;
-    cur.img=await shrink(f);const p=$("prev");p.style.display="block";p.style.backgroundImage=`url('${cur.img}')`};
+  const setPic=u=>{if(!u)return;cur.img=u;const p=$("prev");p.style.display="block";p.style.backgroundImage=`url('${u}')`;$("f_imgadj").style.display=""};
+  $("f_img").onchange=async e=>{const f=e.target.files[0];if(!f)return;const u=await cropPicture(f);e.target.value="";setPic(u)};
+  $("f_imgadj").onclick=async()=>setPic(await cropPicture(cur.img));
   $("s").onclick=()=>{collect();if(!cur.name){$("f_name").focus();return}
     cur.res=(cur.res||[]).filter(r=>r.n);cur.spl=(cur.spl||[]).filter(x=>x.n);rememberSpells(cur.spl);cur.songs=(cur.songs||[]).filter(x=>x.t||x.u).slice(0,5);cur.song="";cur.songurl="";const mx=parseInt(cur.hp);if(!isNaN(mx)&&cur.curhp>mx)cur.curhp=mx;
     const it={...cur,id:cur.id||("c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),img:cur.img||""};
@@ -955,7 +956,7 @@ function botDraw(){
   <div class="row2">${f("creator","Creator")}${f("tags","Card tags (comma separated)","fantasy, slow burn")}</div>
   ${f("link","Janitor.AI link","https://janitorai.com/characters/…")}
   <label>Color tag</label><div class="sws">${swHtml()}<input type="color" id="f_colorpick" value="${cur.color||"#6a5acd"}" style="width:34px;height:30px;padding:0"></div>
-  <h3>Picture</h3><input type="file" id="b_img" accept="image/*"><div class="big" id="bprev" style="${cur.img?`background-image:url('${cur.img}')`:"display:none"};margin-top:8px"></div>
+  <h3>Picture</h3><input type="file" id="b_img" accept="image/*"><button type="button" class="btn ghost" id="b_imgadj" style="margin-top:6px;display:${cur.img?"":"none"}">Adjust current picture</button><div class="big" id="bprev" style="${cur.img?`background-image:url('${cur.img}')`:"display:none"};margin-top:8px"></div>
   <h3>Character definition (template)</h3>
   ${det("Setting",`<div class="row2">${f("t_time","Time Period","e.g. Middle Age, Winter")}${f("t_main","Main Characters","{{user}}, {{char}} plus any extra characters")}</div>${f("t_world","World Details","e.g. The fantasy world of Root inhabited by monsters and other fictional races.")}`,V(cur.t_time)||V(cur.t_world))}
   ${det("Lore (optional)",`<textarea id="b_t_lore" rows="4">${esc(cur.t_lore)}</textarea>`,V(cur.t_lore))}
@@ -967,7 +968,9 @@ function botDraw(){
   $("sheet").addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.sec){d.open?botOpen.add(d.dataset.sec):botOpen.delete(d.dataset.sec)}},true);
   $("addrel").onclick=()=>{botCollect();cur.rel=cur.rel||[];cur.rel.push({to:"",type:"friend",note:""});relRows()};
   $("addex").onclick=()=>{botCollect();cur.ex.push({h:"",t:""});exRows()};
-  $("b_img").onchange=async e=>{const fl=e.target.files[0];if(!fl)return;cur.img=await shrink(fl);const p=$("bprev");p.style.display="block";p.style.backgroundImage=`url('${cur.img}')`};
+  const setBotPic=u=>{if(!u)return;cur.img=u;const p=$("bprev");p.style.display="block";p.style.backgroundImage=`url('${u}')`;$("b_imgadj").style.display=""};
+  $("b_img").onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const u=await cropPicture(fl);e.target.value="";setBotPic(u)};
+  $("b_imgadj").onclick=async()=>setBotPic(await cropPicture(cur.img));
   $("sheet").onclick=e=>{const rx=e.target.closest("[data-rx]");if(rx){botCollect();cur.rel.splice(+rx.dataset.rx,1);relRows();return}
     const xr=e.target.closest("[data-xr]");if(xr){botCollect();cur.ex.splice(+xr.dataset.xr,1);exRows();return}
     const gd=e.target.closest("[data-gd]");if(gd){delGal(gd.dataset.gd);galEd();return}
@@ -1010,6 +1013,36 @@ function openRelMap(){
 
 /* ---------- Data & backup (export / import / recovery / trash) ---------- */
 let _dl;const getDl=async()=>{if(_dl===undefined){try{_dl=window.claude&&claude.use?await claude.use("downloads"):null}catch(e){_dl=null}if(_dl&&typeof _dl.save!=="function")_dl=null}return _dl};
+function cropPicture(src){
+  return new Promise(async res=>{
+    const url=typeof src==="string"?src:await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=()=>r("");fr.readAsDataURL(src)});
+    const im=new Image();await new Promise(ok=>{im.onload=ok;im.onerror=ok;im.src=url});
+    if(!im.width){toast("That file couldn’t be read as a picture.",3500);return res(null)}
+    let w=$("cr");if(!w){w=document.createElement("div");w.id="cr";w.className="modal";w.style.zIndex="10";document.body.appendChild(w)}
+    const S=320,st={rot:0,z:1,ox:0,oy:0,fit:false,bg:"#222222"};
+    w.innerHTML=`<div class="sheet" style="max-width:420px"><h2>Adjust picture</h2><div class="meta" style="margin-bottom:6px">Drag the picture to move it, use the slider (or mouse wheel) to zoom. The square is what you will see on cards and sheets.</div>
+      <canvas id="crc" width="${S}" height="${S}" style="width:100%;max-width:${S}px;aspect-ratio:1/1;display:block;margin:0 auto;border:1px solid var(--line);touch-action:none;cursor:grab;border-radius:8px"></canvas>
+      <label>Zoom</label><input type="range" id="crz" min="1" max="4" step="0.01" value="1">
+      <div class="acts" style="justify-content:flex-start;gap:6px"><button type="button" class="btn ghost" id="crl">⟲ Rotate left</button><button type="button" class="btn ghost" id="crr">⟳ Rotate right</button><button type="button" class="btn ghost" id="crs">Reset</button></div>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:8px"><input type="checkbox" id="crfit" style="width:auto"> Fit the whole picture (no cropping), background <input type="color" id="crbg" value="#222222" style="width:36px;height:28px;padding:0"></label>
+      <div class="acts"><button type="button" class="btn ghost" id="crx">Cancel</button><button type="button" class="btn" id="cro">Use picture</button></div></div>`;
+    w.classList.add("open");
+    const c=$("crc");
+    const draw=(cv,Z)=>{const g=cv.getContext("2d"),odd=st.rot%2===1,iw=odd?im.height:im.width,ih=odd?im.width:im.height,base=st.fit?Math.min(Z/iw,Z/ih):Math.max(Z/iw,Z/ih),sc=base*st.z,
+        mx=Math.max(0,(iw*sc-Z)/2),my=Math.max(0,(ih*sc-Z)/2);st.ox=Math.max(-mx/Z,Math.min(mx/Z,st.ox));st.oy=Math.max(-my/Z,Math.min(my/Z,st.oy));
+      g.fillStyle=st.fit?st.bg:"#000";g.fillRect(0,0,Z,Z);g.save();g.translate(Z/2+st.ox*Z,Z/2+st.oy*Z);g.rotate(st.rot*Math.PI/2);g.scale(sc,sc);g.drawImage(im,-im.width/2,-im.height/2);g.restore()};
+    const paint=()=>draw(c,S),done=v=>{w.classList.remove("open");res(v)};
+    let drag=null;c.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,ox:st.ox,oy:st.oy};try{c.setPointerCapture(e.pointerId)}catch(x){}c.style.cursor="grabbing"};
+    c.onpointermove=e=>{if(!drag)return;const r=c.getBoundingClientRect();st.ox=drag.ox+(e.clientX-drag.x)/r.width;st.oy=drag.oy+(e.clientY-drag.y)/r.height;paint()};
+    c.onpointerup=c.onpointercancel=()=>{drag=null;c.style.cursor="grab"};
+    c.onwheel=e=>{e.preventDefault();st.z=Math.max(1,Math.min(4,st.z*(e.deltaY<0?1.06:.94)));$("crz").value=st.z;paint()};
+    $("crz").oninput=e=>{st.z=+e.target.value;paint()};
+    $("crl").onclick=()=>{st.rot=(st.rot+3)%4;st.ox=st.oy=0;paint()};$("crr").onclick=()=>{st.rot=(st.rot+1)%4;st.ox=st.oy=0;paint()};
+    $("crs").onclick=()=>{Object.assign(st,{rot:0,z:1,ox:0,oy:0,fit:false});$("crz").value=1;$("crfit").checked=false;paint()};
+    $("crfit").onchange=e=>{st.fit=e.target.checked;st.ox=st.oy=0;paint()};$("crbg").oninput=e=>{st.bg=e.target.value;paint()};
+    $("crx").onclick=()=>done(null);
+    $("cro").onclick=()=>{const o=document.createElement("canvas");o.width=o.height=640;draw(o,640);done(o.toDataURL("image/jpeg",.85))};
+    paint()})}
 async function dlText(n,txt){const D=await getDl();
   if(D){try{await D.save({filename:n,data:txt});return true}catch(e){throw new Error(e&&e.code==="declined"?"The save was cancelled.":(e&&e.message)||"The browser blocked the download.")}}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain;charset=utf-8"}));a.download=n;document.body.appendChild(a);a.click();a.remove();return true}
