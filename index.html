@@ -138,18 +138,25 @@ html[data-r] .btn,html[data-r] .tab,html[data-r] .bx,html[data-r] .ab,html[data-
 .modes{display:flex;gap:8px;justify-content:center;margin:12px 0 0}.mb{padding:8px 18px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:bold}.mb.on{background:var(--acc);color:var(--on,#fff);border-color:var(--acc)}
 .tpl{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0;background:var(--bg)}.tpl summary{cursor:pointer;padding:3px 0}
 .exr{border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}.exr textarea{margin-top:4px}
+.dh2{cursor:grab;touch-action:none;color:var(--mute);user-select:none;padding:0 4px}
+#trk{max-width:1000px;margin:0 auto;padding:0 16px 40px}.trkbar,.trkadd{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.trkadd{margin-bottom:14px}
+#trk input,#trk select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.tc{display:flex;gap:10px;align-items:stretch;border:1px solid var(--line);border-left:6px solid var(--mute);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}.tc.act{border-left-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.tc.dead{opacity:.55}
+.tci{display:flex;flex-direction:column;gap:4px;align-items:center}.tci input{width:64px;text-align:center;font-size:1.3rem}.tcm{flex:1;min-width:0}
+.tcn{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tcn input[data-t=name]{flex:1;min-width:120px;font-weight:bold}.tch,.tcf{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}.tch input{width:64px}
 .note{text-align:center;font-size:.8rem;color:var(--mute);padding:0 16px 24px}
 </style>
 </head>
 <body>
-<header><h1 id="ttl">The Qadištu</h1><div class="sub" id="sbt">Heroes, foes and fearsome bosses of your campaign</div><div class="modes"><button class="mb on" data-m="dnd">⚔ D&amp;D</button><button class="mb" data-m="bot">🤖 Janitor.AI bots</button></div></header>
-<div class="bar">
+<header><h1 id="ttl">The Qadištu</h1><div class="sub" id="sbt">Heroes, foes and fearsome bosses of your campaign</div><div class="modes"><button class="mb on" data-m="dnd">⚔ D&amp;D</button><button class="mb" data-m="trk">⚔ Combat tracker</button><button class="mb" data-m="bot">🤖 Janitor.AI bots</button></div></header>
+<div class="bar" id="bar">
   <div class="tabs" id="tabs"></div>
   <input type="search" id="q" placeholder="Search by name, race, class…">
   <button class="btn" id="add">+ New entry</button><button class="btn ghost" id="theme">🎨 Theme</button><button class="btn ghost" id="datab">💾 Data &amp; backup</button><select id="uni" style="display:none;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)"></select><button class="btn ghost" id="relb" style="display:none">🕸 Relationships</button>
 </div>
-<div class="note" style="margin:-4px 0 10px">Tip: drag cards to rearrange them. On a phone, press and hold a card first.</div>
+<div class="note" id="tip" style="margin:-4px 0 10px">Tip: drag cards to rearrange them. On a phone, press and hold a card first.</div>
 <div class="grid" id="grid"></div>
+<div id="trk" style="display:none"></div>
 <div class="note" id="status"></div>
 
 <div class="modal" id="m"><div class="sheet" id="sheet"></div></div>
@@ -175,7 +182,7 @@ const SEC=[
 ["tactics","Tactics & encounter notes","How it fights, weaknesses, morale…",["enemy","boss"]],
 ["loot","Loot & rewards","",["enemy","boss"]],
 ["notes","Notes","",["character","enemy","boss"]]];
-let items=[],filter="all",col=null,mode="local",cur={};const dirty={};let spellLib=[],spellSeeded=false,botUni="",relSel=null,pg=(()=>{try{return localStorage.getItem((window.QNS||"vault-")+"pg")==="bot"?"bot":"dnd"}catch(e){return"dnd"}})(),themeStore={theme:null,theme_bots:null};const tk=()=>pg==="bot"?"theme_bots":"theme";const delSet=new Set();let sd=null;let ordIds=[],ordBusy=0,dr=null,justDragged=false;let gal=[],galCol=null,viewId=null;const galAdd={},galDel=new Set();
+let items=[],filter="all",col=null,mode="local",cur={};const dirty={};const rdOpen=new Set();let enc={round:1,turn:0,list:[]},trkArm=false,spellLib=[],spellSeeded=false,botUni="",relSel=null,pg=(()=>{try{return localStorage.getItem((window.QNS||"vault-")+"pg")==="bot"?"bot":(localStorage.getItem((window.QNS||"vault-")+"pg")==="trk"?"trk":"dnd")}catch(e){return"dnd"}})(),themeStore={theme:null,theme_bots:null};const tk=()=>pg==="bot"?"theme_bots":"theme";const delSet=new Set();let sd=null;let ordIds=[],ordBusy=0,dr=null,justDragged=false;let gal=[],galCol=null,viewId=null;const galAdd={},galDel=new Set();
 const galOf=cid=>{const o=(items.find(x=>x.id===cid)||{}).galord||[];return gal.filter(x=>x.cid===cid).sort((a,b)=>{const p=o.indexOf(a.id),q=o.indexOf(b.id);if(p<0&&q<0)return(a.t||0)-(b.t||0);return p<0?1:q<0?-1:p-q})};
 function galReorder(cid,ids){const it=items.find(x=>x.id===cid);if(!it)return;it.galord=ids.filter(Boolean);if(cur&&cur.id===cid)cur.galord=it.galord;persist(it);refreshGal()}
 function galSave(){try{localStorage.setItem("vault-gallery",JSON.stringify(gal))}catch(e){toast("Browser storage is full")}}
@@ -315,9 +322,9 @@ function prepText(i){const n=(i.spl||[]).filter(x=>x.lv>0&&x.prep).length,c=sc(i
 function spellsHtml(i){
   const L=(i.spl||[]).map((x,idx)=>({...x,idx})).filter(x=>x.n);if(!L.length)return"";const g={};L.forEach(x=>(g[x.lv||0]=g[x.lv||0]||[]).push(x));
   const line=x=>`<div class="spl">${x.lv?`<button class="dpip ok ${x.prep?"on":""}" data-a="sprep" data-s="${x.idx}" title="Prepared"></button>`:`<span style="width:18px;flex:none"></span>`}<details><summary><b>${esc(x.n)}</b>${x.conc?'<span class="tg" title="Concentration">C</span>':""}${x.rit?'<span class="tg" title="Ritual">R</span>':""}${x.dm?` <span class="meta">— ${esc(x.dm)}</span>`:""}</summary><div class="spd">${[x.sch,x.ct,x.rg,x.cp,x.du].filter(Boolean).map(esc).join(" · ")}${x.ds?`<div class="notes" style="margin-top:4px;color:var(--ink)">${esc(x.ds)}</div>`:""}</div></details></div>`;
-  return `<h3>Spells &amp; cantrips</h3>${L.some(x=>x.lv>0)?`<div class="meta" id="prepcount">${prepText(i)}</div>`:""}`+Object.keys(g).sort((a,b)=>a-b).map(l=>`<div class="meta" style="margin-top:8px;text-transform:uppercase;letter-spacing:.08em;font-size:.7rem">${+l?"Level "+l:"Cantrips"}</div>`+g[l].sort((a,b)=>a.n.localeCompare(b.n)).map(line).join("")).join("")}
+  return `<h3>Spells &amp; cantrips</h3>${L.some(x=>x.lv>0)?`<div class="meta" id="prepcount">${prepText(i)}</div>`:""}`+Object.keys(g).sort((a,b)=>a-b).map(l=>`<div class="meta" style="margin-top:8px;text-transform:uppercase;letter-spacing:.08em;font-size:.7rem">${+l?"Level "+l:"Cantrips"}</div>`+g[l].map(line).join("")).join("")}
 function spRow(x,k,open){const f=(key,label,ph)=>`<div><label>${label}</label><input data-s="${key}" ${key==="n"?'list="spnames"':""} value="${esc(x[key])}" placeholder="${esc(ph||"")}"></div>`;
-  return `<details class="spf" ${open?"open":""}><summary><b>${esc(x.n||"New spell")}</b> <span class="meta">${x.lv?"Level "+x.lv:"Cantrip"}</span><button type="button" class="btn del" data-sx="${k}" style="float:right;padding:1px 8px">×</button></summary>
+  return `<details class="spf" ${open?"open":""}><summary><b class="dh2" title="Drag to reorder">⠿</b> <b>${esc(x.n||"New spell")}</b> <span class="meta">${x.lv?"Level "+x.lv:"Cantrip"}</span><button type="button" class="btn del" data-sx="${k}" style="float:right;padding:1px 8px">×</button></summary>
   <div class="row2">${f("n","Name")}<div><label>Level</label><select data-s="lv">${[0,1,2,3,4,5,6,7,8,9].map(l=>`<option value="${l}" ${l===+x.lv?"selected":""}>${l?"Level "+l:"Cantrip"}</option>`).join("")}</select></div></div>
   <div class="row2"><div><label>School</label><select data-s="sch"><option value="">Choose…</option>${SCH.map(c=>`<option ${c===x.sch?"selected":""}>${c}</option>`).join("")}</select></div>${f("ct","Casting time","1 action")}</div>
   <div class="row2">${f("rg","Range","60 ft")}${f("cp","Components","V, S, M (a pinch of sulfur)")}</div>
@@ -358,7 +365,7 @@ const hx=v=>/^#[0-9a-f]{6}$/i.test(v||"");
 function mixHex(a,b,p){const f=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),x=f(a),y=f(b);return"#"+x.map((v,k)=>Math.round(v*p+y[k]*(1-p)).toString(16).padStart(2,"0")).join("")}
 const THEMES={Parchment:{bg:"#f4ecdc",card:"#fffaf0",ink:"#2b2118",acc:"#8a1c1c",acc2:"#a87a1c"},Dungeon:{bg:"#17120e",card:"#241c15",ink:"#efe3cc",acc:"#d9503f",acc2:"#d9a441"},Forest:{bg:"#e6efe2",card:"#f6faf3",ink:"#1f2a1c",acc:"#2f6b3f",acc2:"#8a6a1c"},Arcane:{bg:"#14122a",card:"#201d3d",ink:"#e8e4ff",acc:"#9b7bff",acc2:"#5fd3e0"},Ember:{bg:"#1c0f0f",card:"#2b1717",ink:"#f6e3d8",acc:"#ff6a3d",acc2:"#ffc15a"}};
 let theme=null,setCol=null;
-const DEFT={dnd:["The Qadištu","Heroes, foes and fearsome bosses of your campaign"],bot:["Bot Archive","Your Janitor.AI characters, universes and relationships"]};
+const DEFT={dnd:["The Qadištu","Heroes, foes and fearsome bosses of your campaign"],bot:["Bot Archive","Your Janitor.AI characters, universes and relationships"],trk:["Combat Tracker","Initiative, health, armor class and status effects"]};
 const DEFB={bg:"#14122a",card:"#201d3d",ink:"#e8e4ff",acc:"#9b7bff",acc2:"#5fd3e0",font:"quicksand",hfont:"poppins",rd:"round"};
 const applyMode=()=>applyTheme(theme||(pg==="bot"?DEFB:null));
 function setMode(m){pg=m;try{localStorage.setItem((window.QNS||"vault-")+"pg",m)}catch(e){}close();filter=m==="bot"?"bot":"all";botUni="";relSel=null;theme=themeStore[tk()];applyMode();$("q").value="";render()}
@@ -409,6 +416,16 @@ function presetMax(n,i){const L=parseInt(i.level)||1;
   if(n==="Superiority Dice")return L<7?4:L<15?5:6;
   if(n==="Legendary Resistance")return 3;
   return 1}
+const AUTODESC={"Rage":"Bonus action. Enter a rage for 1 minute: bonus damage with Strength melee attacks, resistance to bludgeoning, piercing and slashing damage, and advantage on Strength checks and saves. It ends early if you neither attack nor take damage.",
+"Bardic Inspiration":"Bonus action. Give a creature within 60 ft a bonus die to add to one ability check, attack roll or saving throw within the next 10 minutes.",
+"Channel Divinity":"Use one of your Channel Divinity options (for example Turn Undead, or an option from your subclass). It comes back on a short or long rest.",
+"Wild Shape":"Turn into a beast you have seen before. Its game statistics replace yours until the form ends.",
+"Second Wind":"Bonus action. Regain 1d10 + your fighter level hit points.","Action Surge":"Take one additional action on your turn.","Indomitable":"Reroll a saving throw you failed. You must use the new roll.",
+"Ki Points":"Fuel for monk features such as Flurry of Blows, Patient Defense and Step of the Wind. All points return on a short or long rest.",
+"Lay on Hands (HP pool)":"A pool of healing. Touch a creature to restore hit points from the pool, or spend 5 points to cure one disease or poison.",
+"Sorcery Points":"Spend points to power Metamagic, or convert them to and from spell slots with Font of Magic.",
+"Arcane Recovery":"Once per day after a short rest, recover spell slots with a combined level up to half your wizard level (rounded up), none higher than 5th level.",
+"Flash of Genius":"Reaction. When you or a creature within 30 ft makes an ability check or saving throw, add your Intelligence modifier to the roll."};
 function autoRes(i){
   if(i.noauto||!i.cls)return[];
   const L=clv(i),o=[],add=(n,max,reset)=>{if(max>0&&!(i.res||[]).some(r=>r.n.toLowerCase()===n.toLowerCase()))o.push({n,max,reset})};
@@ -423,7 +440,7 @@ function autoRes(i){
     case"Sorcerer":if(L>=2)add("Sorcery Points",L,"long");break;
     case"Wizard":add("Arcane Recovery",1,"long");break;
     case"Artificer":if(L>=7)add("Flash of Genius",Math.max(1,am(i,"int")),"long");break}
-  return o.map(r=>({...r,used:Math.min((i.auto||{})[r.n]||0,r.max),k:"a:"+r.n}))}
+  return o.map(r=>({...r,used:Math.min((i.auto||{})[r.n]||0,r.max),k:"a:"+r.n,d:AUTODESC[r.n]||""}))}
 const allRes=i=>autoRes(i).concat((i.res||[]).map((r,n)=>({...r,k:"c:"+n})));
 function setUsed(i,k,u){if(k[0]==="a")(i.auto=i.auto||{})[k.slice(2)]=u;else i.res[+k.slice(2)].used=u}
 function getSlots(i){const m=i.slots||{};if(Object.values(m).some(s=>s.max>0))return m;
@@ -467,13 +484,15 @@ function saveLocal(){try{localStorage.setItem("vault",JSON.stringify(items))}cat
 async function init(){
   try{themeStore.theme=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"theme")||"null");themeStore.theme_bots=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"theme_bots")||"null")}catch(e){}
   try{const j=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"spells")||"null");if(j){spellLib=Array.isArray(j.list)?j.list:[];spellSeeded=!!j.seeded}}catch(e){}
+  try{const j=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"encounter")||"null");if(j&&j.list)enc=j}catch(e){}
   theme=themeStore[tk()];filter=pg==="bot"?"bot":"all";applyMode();
   try{ordIds=JSON.parse(localStorage.getItem((window.QNS||"vault-")+"order")||"[]")}catch(e){}
   render();let db=null;
   try{db=await Promise.race([claude.use("db"),new Promise(r=>setTimeout(()=>r(null),10000))])}catch(e){}
   if(db){mode="db";col=db.collection("creatures");setCol=db.collection("settings");galCol=db.collection("gallery");
     galCol.onSnapshot(q=>{const m=q.docs.map(d=>({...JSON.parse(JSON.stringify(d.data()||{})),id:d.id})).filter(x=>!galDel.has(x.id));Object.values(galAdd).forEach(a=>{if(!m.some(x=>x.id===a.id))m.push(a)});gal=m;refreshGal()},()=>{});
-    setCol.onSnapshot(q=>{const sdoc=q.docs.find(x=>x.id==="spells");if(sdoc){const j=JSON.parse(JSON.stringify(sdoc.data()||{}));spellLib=Array.isArray(j.list)?j.list:[];spellSeeded=!!j.seeded}
+    setCol.onSnapshot(q=>{const ed=q.docs.find(x=>x.id==="encounter");if(ed&&Date.now()-encT>2500){const j=JSON.parse(JSON.stringify(ed.data()||{}));if(j.list){enc=j;if(pg==="trk"&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#trk")))drawTrk()}}
+      const sdoc=q.docs.find(x=>x.id==="spells");if(sdoc){const j=JSON.parse(JSON.stringify(sdoc.data()||{}));spellLib=Array.isArray(j.list)?j.list:[];spellSeeded=!!j.seeded}
       for(const k of ["theme","theme_bots"]){const d=q.docs.find(x=>x.id===k);if(d){themeStore[k]=JSON.parse(JSON.stringify(d.data()));if(k===tk()){theme=themeStore[k];applyMode()}}}
       const o=q.docs.find(x=>x.id==="order");if(o&&!ordBusy){const n=(JSON.parse(JSON.stringify(o.data()||{})).ids)||[];if(JSON.stringify(n)!==JSON.stringify(ordIds)){ordIds=n;render()}}},()=>{});
     $("status").textContent="Saved to your vault. Your entries will be here next time you open this page.";
@@ -492,6 +511,8 @@ async function remove(id){
 }
 
 function render(){
+  const T=pg==="trk";document.querySelectorAll(".mb").forEach(b=>b.classList.toggle("on",b.dataset.m===pg));
+  ["bar","tip","grid"].forEach(id=>{const e=$(id);if(e)e.style.display=T?"none":""});$("trk").style.display=T?"":"none";if(T){drawTrk();return}
   const isB=pg==="bot",us=[...new Set(items.filter(x=>x.type==="bot"&&x.universe).map(x=>x.universe))].sort(),un=$("uni");
   $("relb").style.display=isB?"":"none";un.style.display="none";if(botUni&&!us.includes(botUni))botUni="";
   un.innerHTML='<option value="">All universes</option>'+us.map(u=>`<option ${u===botUni?"selected":""}>${esc(u)}</option>`).join("");
@@ -570,7 +591,7 @@ function monster(i){
   return `<div class="tb"><span class="tag ${i.type}">${i.type}</span>${expBtn()}</div>${expMenu()}<h2 style="margin-bottom:2px">${esc(i.name)}</h2>
   <div class="meta">${esc(sub(i))}${i.align?"<br>"+esc(normAlign(i.align)):""}</div>
   ${i.img?`<div class="big" style="background-image:url('${i.img}');margin-top:10px"></div>`:""}
-  ${hpBlock(i)}<div class="stats">${st(i.level,"CR")}${st(i.hp,"Max HP")}${st(i.ac,"AC")}${st(i.speed,"Speed")}${st("+"+pb(i),"Prof.")}${st(i.dex?mod(i.dex):"","Init.")}${st(10+skB(i,SK[11]),"Passive Perc.")}</div>
+  ${hpBlock(i)}<div class="stats">${st(i.level,"CR")}${st(i.hp,"Max HP")}${st(acOf(i),"AC")}${st(i.speed,"Speed")}${st("+"+pb(i),"Prof.")}${st(i.dex?mod(i.dex):"","Init.")}${st(10+skB(i,SK[11]),"Passive Perc.")}</div>
   ${restBox(i)}${abil}${calc(i)}${resBlock(i)}${spellsHtml(i)}${secs}`}
 const CMB=`Barbarian|1|B|Rage|Enter a rage: +{rage} damage with STR melee attacks, resistance to bludgeoning, piercing and slashing, and advantage on STR checks and saves. It ends if you neither attack nor take damage for a turn.
 Barbarian|2|F|Reckless Attack|On your first attack of the turn, gain advantage on STR melee attacks, but attacks against you have advantage until your next turn.
@@ -649,25 +670,96 @@ function cwAct(b){const a=b.dataset.ce,i=items.find(x=>x.id===cwId);if(!i)return
   if(a==="save"){cwCollect();i.cact=cwDraft.filter(x=>x.n||x.d);cwDraft=null;persist(i);return drawCw()}
   if(a==="rm"){cwCollect();cwDraft.splice(+b.dataset.k,1);return drawCw()}
   if(a==="add"){cwCollect();cwDraft.push({t:b.dataset.t,n:"",d:""});return drawCw(true)}}
+const COINS=[["cp","CP",.01],["sp","SP",.1],["ep","EP",.5],["gp","GP",1],["pp","PP",10]];
+let invId=null,invT=null,invOpen=-1;
+const invItem=()=>items.find(x=>x.id===invId);
+function invRead(){const it=invItem(),w=$("iw");if(!it||!w||!w.querySelector("#invrows"))return;it.cur=it.cur||{};
+  COINS.forEach(([k])=>{const e=w.querySelector(`[data-c="${k}"]`);if(e)it.cur[k]=Math.max(0,parseInt(e.value)||0)});
+  it.inv=[...w.querySelectorAll("#invrows .iv")].map(r=>{const g=k=>r.querySelector(`[data-f="${k}"]`);return{n:g("n").value.trim(),q:Math.max(0,parseInt(g("q").value)||0),w:g("w").value.trim(),d:g("d").value}})}
+function updInv(){const it=invItem();if(!it||!$("invtot"))return;const c=it.cur||{},tot=COINS.reduce((a,x)=>a+(c[x[0]]||0)*x[2],0),wt=(it.inv||[]).reduce((a,x)=>a+(parseFloat(x.w)||0)*(x.q||0),0);
+  $("invtot").textContent="Total value of your coins: "+Math.round(tot*100)/100+" gp";$("invwt").textContent="Carrying "+Math.round(wt*10)/10+" lb of "+(parseInt(it.str)||10)*15+" lb (STR × 15)"}
+function invSave(now){clearTimeout(invT);const go=()=>{invRead();const it=invItem();if(it)persist(it);updInv()};now?go():invT=setTimeout(go,350)}
+function invRow(x,k){return `<details class="spf iv" ${k===invOpen?"open":""}><summary><b class="dh2" title="Drag to reorder">⠿</b> <b>${esc(x.n||"New item")}</b> <span class="meta">×${x.q}${x.w?" · "+esc(x.w)+" lb":""}</span><span style="float:right"><button type="button" class="mini" data-ie="qm:${k}">−</button><button type="button" class="mini" data-ie="qp:${k}">+</button><button type="button" class="btn del" data-ie="rm:${k}" style="padding:1px 8px;margin-left:4px">×</button></span></summary>
+  <div class="row2"><div><label>Name</label><input data-f="n" value="${esc(x.n)}" placeholder="e.g. Rope (50 ft)"></div><div><label>Quantity</label><input data-f="q" type="number" min="0" value="${x.q}"></div></div>
+  <label>Weight each (lb)</label><input data-f="w" value="${esc(x.w)}" placeholder="optional"><label>Description</label><textarea data-f="d" rows="3" placeholder="What it is, what it does, where you got it…">${esc(x.d)}</textarea></details>`}
+function invHtml(it){const c=it.cur||{};
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">🎒 Inventory</h2><button type="button" class="btn ghost" data-ie="close">✕ Close</button></div><div class="meta" style="margin:2px 0 4px">${esc(it.name)}</div>
+  <div class="xh">Currency</div><div class="xg">${COINS.map(([k,l])=>`<div class="bx"><span>${l}</span><input type="number" min="0" data-c="${k}" value="${c[k]||0}" style="text-align:center"><div style="margin-top:4px"><button type="button" class="mini" data-ie="cm:${k}">−</button><button type="button" class="mini" data-ie="cp:${k}">+</button></div></div>`).join("")}</div>
+  <div class="meta" id="invtot" style="margin-top:6px"></div>
+  <div class="xh">Items</div><div class="meta" id="invwt" style="margin-bottom:6px"></div>
+  <div id="invrows">${(it.inv||[]).map((x,k)=>invRow(x,k)).join("")}</div>${(it.inv||[]).length?"":'<div class="meta">Nothing here yet.</div>'}
+  <div class="acts" style="justify-content:flex-start"><button type="button" class="btn" data-ie="add">+ Add item</button></div>
+  <div class="meta" style="font-size:.75rem">Changes are saved automatically.</div>`}
+function drawInv(){const it=invItem(),w=$("iw");if(!it||!w)return;const y=w.scrollTop;
+  w.innerHTML=`<div class="sheet wide" style="${sheetStyle(it)}border-top:6px solid ${/^#[0-9a-f]{6}$/i.test(it.color||"")?it.color:"transparent"}">${invHtml(it)}</div>`;w.classList.add("open");w.scrollTop=y;updInv();
+  if($("invrows")){sortable($("invrows"),".iv",".dh2",()=>{invRead();persist(invItem());drawInv()});$("invrows").addEventListener("click",e=>{if(e.target.closest(".dh2"))e.preventDefault()})}}
+function openInv(i){let w=$("iw");if(!w){w=document.createElement("div");w.id="iw";w.className="modal";w.style.zIndex="8";
+    w.onclick=e=>{if(e.target.id==="iw")return closeInv();const b=e.target.closest("[data-ie]");if(!b)return;e.preventDefault();const [a,k]=b.dataset.ie.split(":");if(a==="close")return closeInv();
+      invRead();const it=invItem();if(!it)return;it.cur=it.cur||{};it.inv=it.inv||[];invOpen=-1;
+      if(a==="cp"||a==="cm")it.cur[k]=Math.max(0,(it.cur[k]||0)+(a==="cp"?1:-1));else if(a==="add"){it.inv.push({n:"",q:1,w:"",d:""});invOpen=it.inv.length-1}
+      else if(a==="rm")it.inv.splice(+k,1);else if(a==="qp"||a==="qm")it.inv[+k].q=Math.max(0,(it.inv[+k].q||0)+(a==="qp"?1:-1));
+      persist(it);drawInv()};
+    w.addEventListener("input",e=>{if(e.target.closest("[data-c],#invrows"))invSave()});document.body.appendChild(w)}
+  invId=i.id;invOpen=-1;drawInv();w.scrollTop=0}
+const closeInv=()=>{invSave(true);const w=$("iw");if(w)w.classList.remove("open")};
+const COND=["Blinded","Charmed","Deafened","Frightened","Grappled","Incapacitated","Invisible","Paralyzed","Petrified","Poisoned","Prone","Restrained","Stunned","Unconscious","Exhaustion","Concentrating","Blessed","Hasted","Slowed","Hexed","Marked","Bleeding","Burning"];
+let encT=0;const saveEnc=()=>{encT=Date.now();persistTheme("encounter",enc)},encNum=v=>v===""||v==null||isNaN(+v)?null:+v;
+function encSort(){const id=enc.list[enc.turn]&&enc.list[enc.turn].id,key=c=>encNum(c.init)==null?-999:+c.init;enc.list.sort((a,b)=>key(b)-key(a)||(b.mod||0)-(a.mod||0));const k=enc.list.findIndex(c=>c.id===id);enc.turn=k<0?0:k}
+const encRoll=c=>1+Math.floor(Math.random()*20)+(c.mod||0);
+function encAdd(e,n){for(let j=0;j<n;j++){const same=enc.list.filter(c=>c.name===e.name||c.name.startsWith(e.name+" ")).length,nm=same||n>1?e.name+" "+(same+1):e.name;
+  enc.list.push({id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:nm,ref:e.id,type:e.type,init:"",mod:am(e,"dex"),ac:acOf(e),hp:curHp(e),max:parseInt(e.hp)||0,thp:e.thp||0,fx:[],note:""})}}
+function drawTrk(){
+  const box=$("trk"),y=window.scrollY,L=enc.list,ents=items.filter(x=>["character","enemy","boss"].includes(x.type)).sort((a,b)=>a.name.localeCompare(b.name));
+  const grp=t=>{const l=ents.filter(x=>x.type===t);return l.length?`<optgroup label="${t[0].toUpperCase()+t.slice(1)}s">${l.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("")}</optgroup>`:""};
+  const card=(c,k)=>{const pct=c.max>0?Math.max(0,Math.min(100,Math.round(c.hp/c.max*100))):0;
+    return `<div class="tc ${k===enc.turn?"act":""} ${c.hp<=0&&c.max>0?"dead":""}" data-k="${k}"><div class="tci"><input type="number" data-t="init" value="${c.init}" title="Initiative"><button class="btn ghost" data-ta="roll" title="Roll d20 ${sg(c.mod||0)}" style="padding:4px 8px">🎲</button>${k===enc.turn?'<small class="meta">turn</small>':""}</div>
+    <div class="tcm"><div class="tcn"><input data-t="name" value="${esc(c.name)}"><span class="chip">AC <input type="number" data-t="ac" value="${esc(c.ac)}" style="width:58px"></span><span class="chip">${c.hp<=0&&c.max>0?"💀 down":esc(c.type||"")}</span></div>
+    <div class="hpbar ${pct<=25?"low":""}"><i style="width:${pct}%"></i></div>
+    <div class="tch"><b>HP</b><input type="number" data-t="hp" value="${c.hp}"> / <input type="number" data-t="max" value="${c.max}"> <span class="meta">Temp</span><input type="number" data-t="thp" value="${c.thp||0}"><input type="number" data-amt placeholder="amount" min="0"><button class="btn del" data-ta="dmg">Damage</button><button class="btn" data-ta="heal">Heal</button></div>
+    <div class="tcf">${(c.fx||[]).map((f,j)=>`<span class="chip">${esc(f.n)}${f.hadR?" · "+f.r+"r":""} <b data-ta="fxr" data-j="${j}" style="cursor:pointer">×</b></span>`).join("")}<input data-fxn list="conds" placeholder="Status…" style="width:120px"><input data-fxr type="number" min="0" placeholder="rounds" style="width:74px"><button class="btn ghost" data-ta="addfx" style="padding:4px 10px">+</button></div>
+    <input data-t="note" value="${esc(c.note)}" placeholder="Notes" style="width:100%;margin-top:4px"></div><div><button class="btn del" data-ta="rm" title="Remove" style="padding:2px 9px">×</button></div></div>`};
+  box.innerHTML=`<div class="trkbar"><b style="font-size:1.15rem">Round ${enc.round}</b><button class="btn ghost" data-ta="prev">◀ Previous</button><button class="btn" data-ta="next">Next turn ▶</button><button class="btn ghost" data-ta="rollall">🎲 Roll all initiative</button><button class="btn ghost" data-ta="sort">⇅ Sort</button><button class="btn del" data-ta="clear">${trkArm?"Click again to clear":"Clear encounter"}</button></div>
+  <div class="trkadd"><select id="tsel"><option value="">Add from your entries…</option>${grp("character")}${grp("enemy")}${grp("boss")}</select><input id="tcnt" type="number" min="1" max="20" value="1" style="width:64px" title="How many copies"><button class="btn" data-ta="add">+ Add</button><button class="btn ghost" data-ta="blank">+ Blank</button></div>
+  <datalist id="conds">${COND.map(c=>`<option value="${c}">`).join("")}</datalist>${L.map(card).join("")||'<div class="meta" style="text-align:center;padding:30px">No combatants yet. Add characters, enemies or bosses above.</div>'}`;
+  window.scrollTo(0,y)}
+function trkAct(b){const a=b.dataset.ta,card=b.closest(".tc"),k=card?+card.dataset.k:-1,c=enc.list[k],L=enc.list;if(a!=="clear")trkArm=false;
+  const amt=()=>Math.max(0,parseInt((card.querySelector("[data-amt]")||{}).value)||0);
+  if(a==="next"||a==="prev"){if(!L.length)return;
+    if(a==="next"){const cc=L[enc.turn];if(cc)cc.fx=(cc.fx||[]).map(f=>f.hadR?{...f,r:f.r-1}:f).filter(f=>!f.hadR||f.r>0);enc.turn++;if(enc.turn>=L.length){enc.turn=0;enc.round++}}
+    else{enc.turn--;if(enc.turn<0){enc.turn=L.length-1;enc.round=Math.max(1,enc.round-1)}}}
+  else if(a==="rollall"){L.forEach(x=>x.init=encRoll(x));encSort();enc.turn=0;enc.round=1}else if(a==="sort")encSort();
+  else if(a==="clear"){if(!trkArm){trkArm=true;return drawTrk()}enc={round:1,turn:0,list:[]};trkArm=false}
+  else if(a==="add"){const e=items.find(x=>x.id===$("tsel").value);if(!e)return;encAdd(e,Math.max(1,Math.min(20,parseInt($("tcnt").value)||1)))}
+  else if(a==="blank")L.push({id:"t"+Date.now().toString(36),name:"Combatant "+(L.length+1),init:"",mod:0,ac:"",hp:0,max:0,thp:0,fx:[],note:"",type:""});
+  else if(!c)return;else if(a==="roll"){c.init=encRoll(c);encSort()}
+  else if(a==="dmg"){let n=amt();const ab=Math.min(c.thp||0,n);c.thp=(c.thp||0)-ab;n-=ab;c.hp=Math.max(0,c.hp-n)}
+  else if(a==="heal")c.hp=c.max>0?Math.min(c.max,c.hp+amt()):c.hp+amt();
+  else if(a==="addfx"){const n=card.querySelector("[data-fxn]").value.trim(),r=parseInt(card.querySelector("[data-fxr]").value)||0;if(!n)return;c.fx=c.fx||[];c.fx.push({n,r,hadR:r>0})}
+  else if(a==="fxr")c.fx.splice(+b.dataset.j,1);
+  else if(a==="rm"){L.splice(k,1);if(k<enc.turn)enc.turn--;if(enc.turn>=L.length)enc.turn=0}
+  saveEnc();drawTrk()}
+function trkChange(e){const t=e.target.dataset.t;if(!t)return;const card=e.target.closest(".tc"),c=enc.list[+card.dataset.k];if(!c)return;const v=e.target.value;
+  if(["hp","max","thp"].includes(t))c[t]=Math.max(0,parseInt(v)||0);else if(t==="init"){c.init=encNum(v)==null?"":+v;encSort()}else c[t]=v;saveEnc();drawTrk()}
 function openCombat(i){
   let w=$("cw");if(!w){w=document.createElement("div");w.id="cw";w.className="modal";w.style.zIndex="8";
     w.onclick=e=>{if(e.target.id==="cw")return closeCombat();const b=e.target.closest("[data-ce]");if(b)cwAct(b)};document.body.appendChild(w)}
   cwId=i.id;cwDraft=null;drawCw();w.scrollTop=0}
 const closeCombat=()=>{cwDraft=null;const w=$("cw");if(w)w.classList.remove("open")};
-document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;{const cr=$("cr");if(cr&&cr.classList.contains("open")){$("crx").click();return}}const w=$("cw");if(w&&w.classList.contains("open"))closeCombat();else if($("m").classList.contains("open"))close()});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;{const cr=$("cr");if(cr&&cr.classList.contains("open")){$("crx").click();return}}{const iw=$("iw");if(iw&&iw.classList.contains("open")){closeInv();return}}const w=$("cw");if(w&&w.classList.contains("open"))closeCombat();else if($("m").classList.contains("open"))close()});
 /* ---------- export of D&D sheets (txt / printable html / re-importable json) ---------- */
 function sheetModel(i){
   const c=i.type==="character",B=[],kv=(t,rows)=>{rows=rows.filter(r=>r&&V(r[1])!=="");if(rows.length)B.push({k:"kv",title:t,rows})},mk=n=>["","●","◆"][n||0];
   kv("Overview",c?[["Race",i.race],["Class",[i.cls,i.sub&&"("+i.sub+")",i.level].filter(Boolean).join(" ")],["Background",i.bg],["Alignment",normAlign(i.align)]]:[["Kind",i.kind],["Class",i.cls?[i.cls,i.sub&&"("+i.sub+")",i.clvl].filter(Boolean).join(" "):""],["Challenge rating",i.level],["Alignment",normAlign(i.align)]]);
-  kv("Combat",[["Hit points",V(i.hp)?curHp(i)+" / "+V(i.hp)+(i.thp?" (+"+i.thp+" temporary)":""):""],["Armor class",i.ac],["Speed",i.speed],["Initiative",sg(am(i,"dex"))],["Proficiency bonus","+"+pb(i)],["Passive Perception",10+skB(i,SK.find(x=>x[0]==="perception"))],...(c&&hdTot(i)?[["Hit dice",hdCur(i)+" / "+hdTot(i)+" "+hdType(i)]]:[])]);
+  kv("Combat",[["Hit points",V(i.hp)?curHp(i)+" / "+V(i.hp)+(i.thp?" (+"+i.thp+" temporary)":""):""],["Armor class",acOf(i)],["Speed",i.speed],["Initiative",sg(am(i,"dex"))],["Proficiency bonus","+"+pb(i)],["Passive Perception",10+skB(i,SK.find(x=>x[0]==="perception"))],...(c&&hdTot(i)?[["Hit dice",hdCur(i)+" / "+hdTot(i)+" "+hdType(i)]]:[])]);
   if(AB.some(a=>V(i[a]))){B.push({k:"abil",title:"Ability scores",rows:AB.map(a=>[a.toUpperCase(),V(i[a])||"-",V(i[a])?mod(i[a]):""])});
     B.push({k:"kv",title:"Saving throws (● = proficient)",rows:AB.map(a=>[a.toUpperCase(),sg(svB(i,a))+((i.saves||{})[a]?" ●":"")])});
     B.push({k:"kv",title:"Skills (● proficient, ◆ expertise)",rows:SK.map(k=>[k[1]+" ("+k[2].toUpperCase()+")",sg(skB(i,k))+(mk((i.skills||{})[k[0]])?" "+mk((i.skills||{})[k[0]]):"")])})}
   const x=sc(i);if(x)kv("Spellcasting",[["Ability",x.ab.toUpperCase()],["Spell save DC",x.dc],["Spell attack",sg(x.atk)],x.prep!=null?["Prepared spells",x.prep]:null]);
   const g=getSlots(i);kv("Spell slots",Object.keys(g).filter(l=>g[l].max>0).map(l=>["Level "+l,(g[l].max-g[l].used)+" of "+g[l].max+" left"]));
-  kv("Class abilities & resources",allRes(i).map(r=>[r.n,(r.max-r.used)+" of "+r.max+" left ("+({short:"short rest",long:"long rest",none:"manual"}[r.reset]||"")+")"]));
+  {const cu=i.cur||{};kv("Currency",COINS.filter(x=>cu[x[0]]).map(x=>[x[1],cu[x[0]]]));if((i.inv||[]).some(x=>x.n))B.push({k:"kv",title:"Inventory",rows:i.inv.filter(x=>x.n).map(x=>[x.n+" ×"+x.q,[x.w?x.w+" lb each":"",x.d].filter(Boolean).join(" – ")||"-"])})}
+  kv("Class abilities & resources",allRes(i).map(r=>[r.n,(r.max-r.used)+" of "+r.max+" left ("+({short:"short rest",long:"long rest",none:"manual"}[r.reset]||"")+")"+(V(r.d)?" – "+V(r.d).replace(/\s+/g," "):"")]));
   const sp=(i.spl||[]).filter(y=>y.n);if(sp.length){const gr={};sp.forEach(y=>(gr[y.lv||0]=gr[y.lv||0]||[]).push(y));
-    B.push({k:"spells",title:"Spells & cantrips",groups:Object.keys(gr).sort((a,b)=>a-b).map(l=>({lv:+l?"Level "+l:"Cantrips",items:gr[l].sort((a,b)=>a.n.localeCompare(b.n)).map(y=>({n:y.n,tags:(y.conc?"(C)":"")+(y.rit?"(R)":"")+(+l&&y.prep?" ● prepared":""),meta:[y.sch,y.ct,y.rg,y.cp,y.du,y.dm].filter(Boolean).join(" · "),desc:V(y.ds)}))}))})}
+    B.push({k:"spells",title:"Spells & cantrips",groups:Object.keys(gr).sort((a,b)=>a-b).map(l=>({lv:+l?"Level "+l:"Cantrips",items:gr[l].map(y=>({n:y.n,tags:(y.conc?"(C)":"")+(y.rit?"(R)":"")+(+l&&y.prep?" ● prepared":""),meta:[y.sch,y.ct,y.rg,y.cp,y.du,y.dm].filter(Boolean).join(" · "),desc:V(y.ds)}))}))})}
   SEC.filter(t=>t[3].includes(i.type)&&V(i[t[0]])).forEach(t=>B.push({k:"text",title:t[1].split(" (")[0],text:V(i[t[0]])}));
   if(c){const z=ZOD.find(y=>y[0]===i.zodiac);kv("Extras",[["Motto",i.motto],["Pronouns",i.pronouns],["Age",i.age],["Deity / patron",i.deity],["Zodiac",z?z[0]+" ("+z[2]+")":""],["Tarot card",i.tarot?i.tarot+(i.tarotrev?" (reversed)":"")+": "+tarotMean(i.tarot)+(i.tarotnote?" – "+i.tarotnote:""):""],["Flower",[i.flower,i.flowermean].filter(Boolean).join(": ")],["Greatest fear",i.fear],["Biggest dream or goal",i.dream],["Quirk or habit",i.quirk],["Companion",i.companion],["Theme songs",(i.songs||[]).map(y=>[y.t,y.u].filter(Boolean).join(" ")).join("; ")],["Favorite lyric",i.lyric]])}
   return{name:i.name,type:i.type,img:i.img,blocks:B}}
@@ -688,12 +780,15 @@ async function expAct(k,it){
   try{if(k==="txt")await dlText(fn+".txt",sheetTxt(sheetModel(it)));else if(k==="html")await dlText(fn+".html",sheetHtml(sheetModel(it)),"text/html;charset=utf-8");
     else await dlText(fn+".json",JSON.stringify({app:"qadistu",schema:1,exported_at:new Date().toISOString(),creatures:[it],gallery:galOf(it.id).map(y=>({...y})),settings:{}}),"application/json");
     toast("Saved "+fn+"."+k,2200)}catch(e){toast("Could not save: "+(e.message||e),4000)}}
+const invBtn=()=>`<button type="button" class="btn ghost" data-a="invopen" style="padding:6px 12px">🎒 Inventory</button>`;
 const expBtn=()=>`<button class="btn ghost" data-exp="menu" style="padding:6px 12px">⬇ Export</button>`;
 const expMenu=()=>`<div id="expmenu" class="acts" style="display:none;justify-content:flex-end;margin:0 0 8px;gap:6px"><button class="btn" data-exp="txt">.txt (text sheet)</button><button class="btn" data-exp="html">.html (print / PDF)</button><button class="btn" data-exp="json">.json (can be imported again)</button></div>`;
+function armBlock(i){const A=i.armor||[],a=acCalc(i);if(!A.length&&!acIsAuto(i))return"";
+  return `<h3>Armor class</h3><div class="meta" style="margin-bottom:4px">${acIsAuto(i)?"AC "+a.total+" = "+esc(a.text):"AC is entered by hand (automatic calculation is off)"}</div>`+A.map((x,k)=>`<div class="rl" data-a="eqtog" data-k="${k}"><span class="dpip ok ${x.eq?"on":""}"></span><span><b>${esc(x.n||(x.t==="shield"?"Shield":x.t==="armor"?"Armor":"Bonus"))}</b> <span class="chip">${x.t==="armor"?"AC "+(+x.v||0)+" · "+x.k:sg(+x.v||0)}</span></span></div>`).join("")}
 function charSheet(i){
   const B=(v,l)=>`<div class="bx"><b>${esc(v==null||v===""?"–":v)}</b><span>${l}</span></div>`;
   const mk=n=>["○","●","◆"][n||0];
-  return `<div class="tb"><span class="tag character">character</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${expBtn()}${combatBtn()}</span></div>${expMenu()}<div class="ch-head">${i.img?`<div class="portrait" style="background-image:url('${i.img}')"></div>`:""}
+  return `<div class="tb"><span class="tag character">character</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${expBtn()}${invBtn()}${combatBtn()}</span></div>${expMenu()}<div class="ch-head">${i.img?`<div class="portrait" style="background-image:url('${i.img}')"></div>`:""}
   <div style="flex:1;min-width:0"><h2 style="margin:0 0 8px">${esc(i.name)}</h2>
   <div class="row4">${B([i.cls,i.level].filter(Boolean).join(" "),"Class & level")}${B(i.sub,"Subclass")}${B(i.race,"Race")}${B(i.bg,"Background")}</div>
   <div class="meta" style="margin-top:6px">${esc(normAlign(i.align))}</div></div></div>
@@ -704,8 +799,8 @@ function charSheet(i){
     <div class="meta" style="margin-top:4px">○ none · ● proficient · ◆ expertise</div>
   </div><div>
     ${hpBlock(i)}
-    <div class="row3" style="margin-top:10px">${B(i.ac,"AC")}${B(i.dex?mod(i.dex):"","Initiative")}${B(i.speed,"Speed")}${B("+"+pb(i),"Prof. bonus")}${B(10+skB(i,SK[11]),"Passive perc.")}${hdBox(i)}</div>
-    <div class="row2" style="margin-top:8px">${dsBox(i)}${inspBox(i)}</div>${restBox(i)}
+    <div class="row3" style="margin-top:10px">${B(acOf(i),"AC")}${B(i.dex?mod(i.dex):"","Initiative")}${B(i.speed,"Speed")}${B("+"+pb(i),"Prof. bonus")}${B(10+skB(i,SK[11]),"Passive perc.")}${hdBox(i)}</div>
+    <div class="row2" style="margin-top:8px">${dsBox(i)}${inspBox(i)}</div>${restBox(i)}${armBlock(i)}
     ${secH(i,"attacks")}${scHtml(i)}${slotBlock(i)}${resBlock(i)}${spellsHtml(i)}${secH(i,"spells")}${secH(i,"gear")}
   </div><div>${["personality","racial","classf","feats","prof","backstory","notes"].map(k=>secH(i,k)).join("")}</div></div>${extras(i)}`}
 function hpBlock(i){
@@ -725,7 +820,7 @@ function restBox(i){
   const panel=sr&&c?`<div class="hp" style="display:block;margin-top:8px;text-align:left"><b>Short rest</b> <span class="meta">Spend hit dice to heal · ${hdCur(i)}/${hdTot(i)} ${esc(hdType(i)||"d8")} left</span><div class="hpc" style="margin-top:6px"><button class="btn ghost" data-a="hdroll" ${hdCur(i)>0?"":"disabled"}>🎲 Roll a hit die</button><button class="btn" data-a="srfinish">Finish short rest</button><button class="btn ghost" data-a="srcancel">Cancel</button></div></div>`:"";
   return `<div class="rests"><button class="btn ghost" data-a="short">☕ Short rest</button><button class="btn" data-a="long">🌙 Long rest</button></div>${panel}<div class="meta" style="font-size:.78rem;margin-top:4px">${esc(flash)||"Short rest: roll hit dice, then short-rest abilities return. Long rest: full HP, slots and abilities."}</div>`}
 function resBlock(i){const r=allRes(i);if(!r.length)return"";
-  return `<h3>Class abilities & resources</h3>`+r.map(x=>`<div class="sl"><span style="width:auto;min-width:130px;color:var(--ink)">${esc(x.n)}</span>`+
+  return `<h3>Class abilities & resources</h3>`+r.map(x=>`<div class="sl">${x.d?`<details class="rdd" data-k="${esc(x.k)}" ${rdOpen.has(x.k)?"open":""} style="min-width:130px"><summary style="cursor:pointer"><b>${esc(x.n)}</b></summary><div class="spd" style="white-space:pre-wrap;color:var(--ink)">${esc(x.d)}</div></details>`:`<span style="width:auto;min-width:130px;color:var(--ink)">${esc(x.n)}</span>`}`+
     (x.max<=12?`<div>${Array.from({length:x.max},(_,k)=>`<button type="button" class="pip ${k<x.used?"used":""}" data-a="res" data-r="${x.k}" data-k="${k}">${k<x.used?"✕":""}</button>`).join("")}</div>`
     :`<div><b>${x.max-x.used}/${x.max}</b> ${[-5,-1,1,5].map(n=>`<button class="mini" data-a="resn" data-r="${x.k}" data-d="${n}">${n>0?"+":"−"}${Math.abs(n)}</button>`).join("")}</div>`)+
     `<small class="meta">${{short:"short rest",long:"long rest",none:"manual"}[x.reset]||""}</small></div>`).join("")}
@@ -742,6 +837,7 @@ function act(i,b){
   else if(a==="hd+")i.hdcur=Math.min(hdTot(i),hdCur(i)+1);
   else if(a==="ds"){const k=d.t==="s"?"dss":"dsf",n=i[k]||0;i[k]=+d.k<n?+d.k:+d.k+1}
   else if(a==="insp")i.insp=!i.insp;
+  else if(a==="eqtog"){const x=(i.armor||[])[+d.k];if(!x)return;x.eq=!x.eq}
   else if(a==="short"){if(i.type==="character")sr=true;else shortFinish(i)}
   else if(a==="srcancel")sr=false;
   else if(a==="srfinish"){sr=false;shortFinish(i)}
@@ -750,6 +846,7 @@ function act(i,b){
     flash=`Rolled d${die}: ${r} ${sg(con)} CON = ${h} HP healed.`}
   else if(a==="sprep"){const x=(i.spl||[])[+d.s];if(!x)return;x.prep=!x.prep;persist(i);b.classList.toggle("on",!!x.prep);const pc=$("prepcount");if(pc)pc.textContent=prepText(i);return}
   else if(a==="cmbopen"){openCombat(i);return}
+  else if(a==="invopen"){openInv(i);return}
   else if(a==="long"){sr=false;longRest(i)}
   else return;
   persist(i);view(i.id,true)}
@@ -764,8 +861,8 @@ function view(id,keep){
   $("d").onclick=()=>{const ac=$("d").parentElement;
     ac.innerHTML=`<span style="flex:1;align-self:center;min-width:140px">Delete ${esc(g().name)} forever?</span><button class="btn ghost" id="dn">Cancel</button><button class="btn del" id="dy">Yes, delete</button>`;
     $("dn").onclick=()=>view(id,true);$("dy").onclick=()=>{remove(id);close()}};
-  const v=document.querySelector("#sheet .v"),gv=$("galview");if(gv){sortable(gv,".gi",null,ids=>galReorder(id,ids))}
-  v.onclick=e=>{const ex=e.target.closest("[data-exp]");if(ex){expAct(ex.dataset.exp,g());return}const tx=e.target.closest("[data-txt]");if(tx){txtAct(tx.dataset.txt,g());return}const bo=e.target.closest("[data-open]");if(bo){view(bo.dataset.open);return}if(e.target.closest("[data-relmap]")){relSel=i.id;openRelMap();return}const lb=e.target.closest("[data-lb]");if(lb){if(!justDragged)lightbox(lb.dataset.lb);return}const b=e.target.closest("[data-a]");if(!b)return;try{act(g(),b)}catch(err){toast("Error: "+(err&&err.message||err))}};
+  const v=document.querySelector("#sheet .v"),gv=$("galview");v.querySelectorAll("details.rdd").forEach(d=>d.addEventListener("toggle",()=>{d.open?rdOpen.add(d.dataset.k):rdOpen.delete(d.dataset.k)}));if(gv){sortable(gv,".gi",null,ids=>galReorder(id,ids))}
+  v.onclick=e=>{const rd=e.target.closest("[data-rd]");if(rd){const k=rd.dataset.rd;rdOpen.has(k)?rdOpen.delete(k):rdOpen.add(k);const el=[...v.querySelectorAll("[data-rdk]")].find(y=>y.dataset.rdk===k);if(el)el.style.display=rdOpen.has(k)?"block":"none";return}const ex=e.target.closest("[data-exp]");if(ex){expAct(ex.dataset.exp,g());return}const tx=e.target.closest("[data-txt]");if(tx){txtAct(tx.dataset.txt,g());return}const bo=e.target.closest("[data-open]");if(bo){view(bo.dataset.open);return}if(e.target.closest("[data-relmap]")){relSel=i.id;openRelMap();return}const lb=e.target.closest("[data-lb]");if(lb){if(!justDragged)lightbox(lb.dataset.lb);return}const b=e.target.closest("[data-a]");if(!b)return;try{act(g(),b)}catch(err){toast("Error: "+(err&&err.message||err))}};
   v.onchange=e=>{const f=e.target.dataset.f;if(!f)return;const it=g();let n=Math.max(0,parseInt(e.target.value)||0);const m=parseInt(it.hp);
     if(f==="curhp"&&!isNaN(m))n=Math.min(n,m);it[f]=n;persist(it);hpRefresh(it)};
 }
@@ -777,6 +874,8 @@ function collect(){
   BASIC.forEach(k=>{const e=$("f_"+k);if(e)cur[k]=e.value.trim()});
   const cs=$("f_clssel");if(cs)cur.cls=cs.value==="__o"?$("f_clsx").value.trim():cs.value;
   const sa=$("f_sa");if(sa)cur.sa=sa.value;
+  const aa=$("f_acauto");if(aa)cur.acauto=aa.checked;
+  if($("armrows"))cur.armor=[...document.querySelectorAll("#armrows .ar")].map(r=>{const g=k=>r.querySelector(`[data-f="${k}"]`);return{eq:g("eq").checked,n:g("n").value.trim(),t:g("t").value,k:g("k")?g("k").value:"",v:g("v").value}});
   const au=$("f_auto");if(au)cur.noauto=!au.checked;
   const bo=$("f_bgon");if(bo)cur.bgc=bo.checked?$("f_bgc").value:"";
   const t1=$("f_stcon");if(t1)cur.stc=t1.checked?$("f_stc").value:"";const t2=$("f_shcon");if(t2)cur.shc=t2.checked?$("f_shc").value:"";const t3=$("f_btncon");if(t3)cur.btn=t3.checked?$("f_btn").value:"";
@@ -785,7 +884,7 @@ function collect(){
   if($("songrows"))cur.songs=[...document.querySelectorAll("#songrows .rr")].map(r=>({t:r.querySelector('[data-so="t"]').value.trim(),u:r.querySelector('[data-so="u"]').value.trim()}));
   const tr=$("f_tarotrev");if(tr)cur.tarotrev=tr.checked;
   if($("palrows"))cur.pal=[...document.querySelectorAll("#palrows input")].map(x=>x.value);
-  if($("resrows"))cur.res=[...document.querySelectorAll("#resrows .rr")].map(r=>{const m=Math.max(1,parseInt(r.querySelector(".rm").value)||1);return{n:r.querySelector(".rn").value.trim(),max:m,reset:r.querySelector(".rs").value,used:Math.min(parseInt(r.dataset.u)||0,m)}});
+  if($("resrows"))cur.res=[...document.querySelectorAll("#resrows .rr2")].map(r=>{const m=Math.max(1,parseInt(r.querySelector(".rm").value)||1);return{n:r.querySelector(".rn").value.trim(),max:m,reset:r.querySelector(".rs").value,used:Math.min(parseInt(r.dataset.u)||0,m),d:r.querySelector(".rd").value}});
   SEC.forEach(s=>{const e=$("f_"+s[0]);if(e)cur[s[0]]=e.value});
   cur.type=$("f_type").value;
   if($("sv_"+AB[0])){cur.saves={};AB.forEach(a=>{if($("sv_"+a).checked)cur.saves[a]=1});
@@ -803,6 +902,31 @@ function rememberSpells(list){let ch=false;list.forEach(x=>{if(!x.n)return;const
 function autoSpell(inp){const r=inp.closest(".spf");if(!r)return;const g=k=>r.querySelector(`[data-s="${k}"]`),F=["sch","ct","rg","cp","du","dm","ds"];
   if(F.some(k=>V(g(k).value)))return;const m=spellLib.find(y=>spKey(y.n)===spKey(inp.value));if(!m)return;
   F.forEach(k=>g(k).value=m[k]||"");g("lv").value=m.lv;g("conc").checked=!!m.conc;g("rit").checked=!!m.rit;inp.value=m.n;toast("Filled in from your spell library",1800)}
+const ARM_K=[["light","Light (+ full DEX)"],["medium","Medium (+ DEX, max +2)"],["heavy","Heavy (no DEX)"]];
+const ARMQ=`Padded|armor|light|11
+Leather|armor|light|11
+Studded leather|armor|light|12
+Hide|armor|medium|12
+Chain shirt|armor|medium|13
+Scale mail|armor|medium|14
+Breastplate|armor|medium|14
+Half plate|armor|medium|15
+Ring mail|armor|heavy|14
+Chain mail|armor|heavy|16
+Splint|armor|heavy|17
+Plate|armor|heavy|18
+Shield|shield||2
+Custom armor|armor|light|
+Custom shield|shield||2
+Other bonus (ring, cloak, spell…)|bonus||1`.split("\n").map(l=>{const a=l.split("|");return{n:/^Custom|^Other/.test(a[0])?"":a[0],t:a[1],k:a[2],v:a[3],eq:true,label:a[0]}});
+function acCalc(i){const dex=am(i,"dex"),un=i.cls==="Barbarian"?am(i,"con"):i.cls==="Monk"?am(i,"wis"):0,A=(i.armor||[]).filter(x=>x.eq);
+  const body=A.filter(x=>x.t==="armor").sort((a,b)=>(+b.v||0)-(+a.v||0))[0],parts=[];let tot;
+  if(body){const d=body.k==="light"?dex:body.k==="medium"?Math.min(dex,2):0;tot=(+body.v||0)+d;parts.push((body.n||"Armor")+" "+(+body.v||0)+(body.k==="heavy"?"":" + DEX "+sg(d)+(body.k==="medium"?" (max +2)":"")))}
+  else{tot=10+dex+un;parts.push("10 + DEX "+sg(dex)+(un?" + "+(i.cls==="Barbarian"?"CON ":"WIS ")+sg(un):""))}
+  A.filter(x=>x.t!=="armor").forEach(x=>{tot+=+x.v||0;parts.push((x.n||(x.t==="shield"?"Shield":"Bonus"))+" "+sg(+x.v||0))});return{total:tot,text:parts.join(" · ")}}
+const acIsAuto=i=>i.acauto!=null?!!i.acauto:(i.type==="character"&&!V(i.ac));
+const acOf=i=>acIsAuto(i)?String(acCalc(i).total):V(i.ac);
+function armRows(){$("armrows").innerHTML=(cur.armor||[]).map((a,k)=>`<div class="ar rr" style="flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" data-f="eq" style="width:auto" ${a.eq?"checked":""}>on</label><input data-f="n" value="${esc(a.n)}" placeholder="Name" style="flex:1;min-width:110px"><select data-f="t" style="width:112px">${[["armor","Armor"],["shield","Shield"],["bonus","Other bonus"]].map(([v,l])=>`<option value="${v}" ${a.t===v?"selected":""}>${l}</option>`).join("")}</select>${a.t==="armor"?`<select data-f="k" style="width:175px">${ARM_K.map(([v,l])=>`<option value="${v}" ${a.k===v?"selected":""}>${l}</option>`).join("")}</select>`:""}<input data-f="v" type="number" value="${esc(a.v)}" placeholder="${a.t==="armor"?"Armor AC":"Bonus"}" style="width:90px"><button type="button" class="btn del" data-arx="${k}">×</button></div>`).join("")||'<div class="meta">No armor or shield yet. Without armor your AC is 10 + DEX.</div>'}
 function drawForm(){if(cur.type==="bot")return botDraw();const SL=allSpells();
   const c=cur.type==="character";
   open(`<h2>${cur.id?"Edit":"New"} entry</h2>
@@ -823,8 +947,11 @@ function drawForm(){if(cur.type==="bot")return botDraw();const SL=allSpells();
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:6px 0 8px"><input type="checkbox" id="f_shcon" style="width:auto" ${cur.shc?"checked":""}> Custom heading color <input type="color" id="f_shc" value="${cur.shc||"#8a1c1c"}" style="width:40px;height:30px;padding:0"></label>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:6px 0 8px"><input type="checkbox" id="f_btncon" style="width:auto" ${cur.btn?"checked":""}> Custom button color <input type="color" id="f_btn" value="${cur.btn||"#8a1c1c"}" style="width:40px;height:30px;padding:0"></label>
   <h3>Combat</h3>
-  <div class="row4">${inp("hp","Max HP")}${inp("ac","AC")}${inp("speed","Speed","30 ft.")}</div>
+  <div class="row4">${inp("hp","Max HP")}<div><label>AC</label><input id="f_ac" value="${esc(cur.ac)}" ${acIsAuto(cur)?"disabled":""}><label style="display:flex;gap:6px;align-items:center;margin:4px 0 0;font-size:.75rem"><input type="checkbox" id="f_acauto" style="width:auto" ${acIsAuto(cur)?"checked":""}> Calculate automatically</label></div>${inp("speed","Speed","30 ft.")}</div>
   ${c?`<div class="row2">${inp("hdtype","Hit die type","auto: "+(HD[cur.cls]||"d8"))}${inp("hdtotal","Total hit dice","= level")}</div>`:""}
+  <h3>Armor &amp; shields</h3>
+  <div class="meta" id="acprev" style="margin-bottom:6px"></div><div id="armrows"></div>
+  <div class="row2" style="margin-top:6px"><select id="armpre">${ARMQ.map((x,k)=>`<option value="${k}">${esc(x.label)}${x.v?" ("+(x.t==="armor"?"AC "+x.v:"+"+x.v)+")":""}</option>`).join("")}</select><button type="button" class="btn ghost" id="addarm">+ Add</button></div>
   <h3>Ability scores</h3>
   <div class="row6">${AB.map(a=>inp(a,a.toUpperCase())).join("")}</div>
   <h3>Saving throws</h3>
@@ -867,19 +994,20 @@ function drawForm(){if(cur.type==="bot")return botDraw();const SL=allSpells();
   $("c").onclick=close;
   $("f_type").onchange=()=>{collect();drawForm()};
   $("sheet").oninput=$("sheet").onchange=e=>{
-    if(!$("f_type"))return;if(e.type==="change"&&e.target.dataset&&e.target.dataset.s==="n")autoSpell(e.target);const t=e.target.id||"";if(t==="f_colorpick"){cur.color=e.target.value;document.querySelectorAll(".sw").forEach(x=>x.classList.remove("on"))}if(t==="f_clssel")$("f_clsx").style.display=e.target.value==="__o"?"":"none";
+    if(!$("f_type"))return;if(e.type==="change"&&e.target.dataset&&e.target.dataset.f==="t"&&e.target.closest("#armrows")){collect();armRows()}if(e.type==="change"&&e.target.dataset&&e.target.dataset.s==="n")autoSpell(e.target);const t=e.target.id||"";if(t==="f_colorpick"){cur.color=e.target.value;document.querySelectorAll(".sw").forEach(x=>x.classList.remove("on"))}if(t==="f_clssel")$("f_clsx").style.display=e.target.value==="__o"?"":"none";
     if(t.startsWith("se_")&&e.target.checked)$("sp_"+t.slice(3)).checked=true;
     if(t.startsWith("sp_")&&!e.target.checked)$("se_"+t.slice(3)).checked=false;
     calcForm()};
-  $("sheet").onclick=e=>{const sox=e.target.closest("[data-sox]");if(sox){collect();cur.songs.splice(+sox.dataset.sox,1);songRows();return}const sld=e.target.closest("[data-sld]");if(sld){collect();spellLib=spellLib.filter(y=>spKey(y.n)!==spKey(sld.dataset.sld));saveSpells();drawForm();return}const sx=e.target.closest("[data-sx]");if(sx){e.preventDefault();collect();cur.spl.splice(+sx.dataset.sx,1);spRows();return}const gd=e.target.closest("[data-gd]");if(gd){delGal(gd.dataset.gd);galEd();return}const pm=e.target.closest("[data-pm]");if(pm){collect();cur.pal.splice(+pm.dataset.pm,1);palRows();return}const rm=e.target.closest("[data-rm]");if(rm){collect();cur.res.splice(+rm.dataset.rm,1);resRows();return}const w=e.target.closest(".sw");if(!w)return;
+  $("sheet").onclick=e=>{const sox=e.target.closest("[data-sox]");if(sox){collect();cur.songs.splice(+sox.dataset.sox,1);songRows();return}const arx=e.target.closest("[data-arx]");if(arx){collect();cur.armor.splice(+arx.dataset.arx,1);armRows();calcForm();return}const sld=e.target.closest("[data-sld]");if(sld){collect();spellLib=spellLib.filter(y=>spKey(y.n)!==spKey(sld.dataset.sld));saveSpells();drawForm();return}const sx=e.target.closest("[data-sx]");if(sx){e.preventDefault();collect();cur.spl.splice(+sx.dataset.sx,1);spRows();return}const gd=e.target.closest("[data-gd]");if(gd){delGal(gd.dataset.gd);galEd();return}const pm=e.target.closest("[data-pm]");if(pm){collect();cur.pal.splice(+pm.dataset.pm,1);palRows();return}const rm=e.target.closest("[data-rm]");if(rm){e.preventDefault();collect();cur.res.splice(+rm.dataset.rm,1);resRows();return}const w=e.target.closest(".sw");if(!w)return;
     cur.color=cur.color===w.dataset.c||!w.dataset.c?"":w.dataset.c;
     document.querySelectorAll(".sw").forEach(x=>x.classList.toggle("on",(x.dataset.c||"")===(cur.color||"")))};
-  resRows();
+  armRows();$("addarm").onclick=()=>{collect();cur.armor=cur.armor||[];const p=ARMQ[+$("armpre").value];cur.armor.push({n:p.n,t:p.t,k:p.k,v:p.v,eq:true});armRows();calcForm()};
+  resRows();sortable($("resrows"),".rr2",".dh2",()=>{collect();resRows()});$("resrows").addEventListener("click",e=>{if(e.target.closest(".dh2"))e.preventDefault()});
   if($("galfile")){galEd();sortable($("galed"),".gi",null,ids=>galReorder(cur.id,ids));$("galfile").onchange=async e=>{for(const f of e.target.files){if(galOf(cur.id).length>=6){toast("The moodboard holds up to 6 pictures.");break}await addGal(cur.id,f)}e.target.value="";galEd()}}
   if($("songrows")){songRows();$("addsong").onclick=()=>{collect();if(cur.songs.length<5)cur.songs.push({t:"",u:""});songRows()}}
   if($("palrows")){palRows();sortable($("palrows"),".pc",".dh",()=>{collect();palRows()});$("addpal").onclick=()=>{collect();cur.pal=cur.pal||[];if(cur.pal.length<10)cur.pal.push("#8a1c1c");palRows()}}
-  if($("sprows")){spRows();$("addsp").onclick=()=>{collect();const q=$("sqa").value;cur.spl=cur.spl||[];cur.spl.push(q===""?{n:"",lv:1}:q[0]==="L"?{...SL[+q.slice(1)]}:{...SPQ[+q]});spRows(cur.spl.length-1);$("sqa").value=""}}
-  $("addres").onclick=()=>{collect();const p=RESP.find(x=>x[0]===$("respre").value);cur.res=cur.res||[];cur.res.push({n:p[0]==="Custom…"?"":p[0],max:presetMax(p[0],cur),reset:p[2],used:0});resRows()};
+  if($("sprows")){spRows();sortable($("sprows"),".spf",".dh2",()=>{collect();spRows()});$("sprows").addEventListener("click",e=>{if(e.target.closest(".dh2"))e.preventDefault()});$("addsp").onclick=()=>{collect();const q=$("sqa").value;cur.spl=cur.spl||[];cur.spl.push(q===""?{n:"",lv:1}:q[0]==="L"?{...SL[+q.slice(1)]}:{...SPQ[+q]});spRows(cur.spl.length-1);$("sqa").value=""}}
+  $("addres").onclick=()=>{collect();const p=RESP.find(x=>x[0]===$("respre").value);cur.res=cur.res||[];cur.res.push({n:p[0]==="Custom…"?"":p[0],max:presetMax(p[0],cur),reset:p[2],used:0,d:AUTODESC[p[0]]||""});resRows(cur.res.length-1)};
   $("autoslots").onclick=()=>{collect();const r=autoSlots(cur);for(let l=1;l<=9;l++)$("sl_"+l).value=r[l]||"";calcForm()};
   calcForm();
   const setPic=u=>{if(!u)return;cur.img=u;const p=$("prev");p.style.display="block";p.style.backgroundImage=`url('${u}')`;$("f_imgadj").style.display=""};
@@ -894,7 +1022,11 @@ function normAlign(v){v=String(v||"").replace(/[-–]/g," ").replace(/\s+/g," ")
 function alignSel(){const al=normAlign(cur.align);return `<div><label>Alignment</label><select id="f_align"><option value="">Choose…</option>${ALIGN.map(a=>`<option ${a===al?"selected":""}>${a}</option>`).join("")}${al&&!ALIGN.includes(al)?`<option selected>${esc(al)}</option>`:""}</select></div>`}
 function songRows(){$("songrows").innerHTML=(cur.songs||[]).map((x,k)=>`<div class="rr"><input class="rn" data-so="t" value="${esc(x.t)}" placeholder="Title – artist"><input data-so="u" value="${esc(x.u)}" placeholder="https://…" style="width:42%"><button type="button" class="btn del" data-sox="${k}" title="Remove">×</button></div>`).join("");const b=$("addsong"),n=(cur.songs||[]).length;if(b){b.disabled=n>=5;b.textContent=n>=5?"Maximum of 5 songs":"+ Add song ("+n+"/5)"}}
 function palRows(){$("palrows").innerHTML=(cur.pal||[]).map((c,k)=>`<span class="pc"><b class="dh" title="Drag to reorder">⠿</b><input type="color" value="${esc(c)}"><button type="button" class="btn del" data-pm="${k}" title="Remove">×</button></span>`).join("")}
-function resRows(){$("resrows").innerHTML=(cur.res||[]).map((r,k)=>`<div class="rr" data-u="${r.used||0}"><input class="rn" value="${esc(r.n)}" placeholder="Resource name"><input class="rm" type="number" min="1" value="${r.max}" style="width:64px" title="Maximum uses"><select class="rs" style="width:130px">${[["short","Short rest"],["long","Long rest"],["none","Manual"]].map(([v,l])=>`<option value="${v}" ${r.reset===v?"selected":""}>${l}</option>`).join("")}</select><button type="button" class="btn del" data-rm="${k}" title="Remove">×</button></div>`).join("")}
+function resRows(open){const RS=[["short","Short rest"],["long","Long rest"],["none","Manual"]];
+  $("resrows").innerHTML=(cur.res||[]).map((r,k)=>`<details class="spf rr2" data-u="${r.used||0}" ${k===open?"open":""}><summary><b class="dh2" title="Drag to reorder">⠿</b> <b>${esc(r.n||"New ability")}</b> <span class="meta">${r.max} use${+r.max===1?"":"s"} · ${({short:"short rest",long:"long rest",none:"manual"})[r.reset]||""}</span><button type="button" class="btn del" data-rm="${k}" style="float:right;padding:1px 8px" title="Remove">×</button></summary>
+    <div class="row2"><div><label>Name</label><input class="rn" value="${esc(r.n)}" placeholder="Ability or resource name"></div><div><label>Maximum uses</label><input class="rm" type="number" min="1" value="${r.max}"></div></div>
+    <label>Recovers on</label><select class="rs">${RS.map(([v,l])=>`<option value="${v}" ${r.reset===v?"selected":""}>${l}</option>`).join("")}</select>
+    <label>Description</label><textarea class="rd" rows="3" placeholder="What it does, how it works, damage, range, how to use it…">${esc(r.d)}</textarea></details>`).join("")}
 function clsSel(){
   const oth=cur.cls&&!CLASSES.includes(cur.cls);
   return `<div><label>Class</label><select id="f_clssel"><option value="">Choose…</option>${CLASSES.map(c=>`<option ${c===cur.cls?"selected":""}>${c}</option>`).join("")}<option value="__o" ${oth?"selected":""}>Other…</option></select>
@@ -906,6 +1038,7 @@ function calcForm(){
     const zm=$("zodmean");if(zm){const o=ZOD.find(x=>x[0]===cur.zodiac);zm.textContent=o?o[2]:""}
   const bp=$("bgprev");if(bp)bp.style.cssText="min-height:64px;border-radius:8px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;margin-top:22px;color:var(--ink);font-family:var(--sf,inherit);background-color:"+(cur.bgc||"var(--card)")+";"+sheetStyle(cur);
   const tm=$("tarotmean");if(tm)tm.textContent=cur.tarot?tarotMean(cur.tarot):"";
+  {const ac=$("f_ac"),au=$("f_acauto");if(ac&&au)ac.disabled=au.checked;const pv=$("acprev");if(pv){const a=acCalc(cur);pv.textContent="Calculated AC: "+a.total+" = "+a.text+(acIsAuto(cur)?"":" (not used: automatic calculation is off)")}}
   const x=sc(cur);$("scout").textContent=x?`${x.ab.toUpperCase()} · Spell save DC ${x.dc} · Spell attack ${sg(x.atk)}${x.prep!=null?" · Prepared spells "+x.prep:""}`:"No spellcasting ability for this class. Pick one above if this creature casts spells."}
 function form(i){cur=i?{...i}:{type:pg==="bot"?"bot":(filter==="all"?"character":filter)};cur.songs=Array.isArray(cur.songs)?cur.songs:((cur.song||cur.songurl)?[{t:cur.song||"",u:cur.songurl||""}]:[]);drawForm()}
 function shrink(file,max=640,q=.8){return new Promise(res=>{
@@ -1158,6 +1291,8 @@ function openData(first,pw){
       if(r){delSet.delete(r.dataset.tr);await S.restore(r.dataset.tr);openData()}
       if(p){if(!p.dataset.arm){p.dataset.arm=1;p.textContent="Click again to delete forever";return}await S.purge(p.dataset.tp);openData()}}}}
 
+$("trk").addEventListener("click",e=>{const b=e.target.closest("[data-ta]");if(b)trkAct(b)});$("trk").addEventListener("change",trkChange);
+$("trk").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.hasAttribute("data-fxn")){const bt=e.target.closest(".tc").querySelector('[data-ta="addfx"]');if(bt)trkAct(bt)}});
 addEventListener("qs-recovery",()=>openData(false,true));
 init();
 </script>
